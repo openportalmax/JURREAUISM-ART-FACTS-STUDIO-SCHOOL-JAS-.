@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Commerce sandbox — JAS</title>
+  <link rel="stylesheet" href="/design-tokens.css">
+  <link rel="stylesheet" href="/workspace.css">
+  <link rel="stylesheet" href="/commerce.css">
+  <script src="/commerce.js" type="module"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead"><a class="wordmark" href="/" aria-label="JAS home">JAS<span>.</span></a>
+    <nav aria-label="Commerce navigation"><a href="/marketplace">Public Marketplace</a><a href="/workspace">Workspace</a></nav>
+    <button id="commerce-logout" type="button" hidden>Sign out</button>
+  </header>
+  <main id="main">
+    <div class="intro">
+      <p class="eyebrow">JAS OPERATION / COMMERCE SANDBOX</p>
+      <h1>Art in <em>circulation.</em></h1>
+      <p>Rehearse catalogue and order operations with synthetic details. No money moves and no work is offered for sale.</p>
+    </div>
+    <p class="status" id="commerce-status" role="status"></p>
+    <section id="commerce-access" class="panel" hidden>
+      <h2>Member access</h2><p><a href="/workspace">Sign in with a workspace access key</a>, then return to Commerce.</p>
+      <button type="button" id="commerce-sample" hidden>Open sample commerce</button>
+    </section>
+    <div id="commerce-content" hidden>
+      <section class="panel" aria-labelledby="catalogue-title">
+        <h2 id="catalogue-title">Sandbox catalogue</h2>
+        <div class="commerce-grid commerce-filters">
+          <label>Search catalogue <input id="catalogue-search" type="search" maxlength="100"></label>
+          <label>Product category <select id="catalogue-kind"><option value="">All categories</option></select></label>
+        </div>
+        <ul class="records commerce-records" id="catalogue-list"></ul>
+      </section>
+      <section class="panel commerce-grid">
+        <div>
+          <h2>Customer profile</h2>
+          <form id="commerce-profile">
+            <label>Display name <input name="name" autocomplete="off" maxlength="100" required></label>
+            <label>Email <input name="email" type="email" autocomplete="off" maxlength="254" required></label>
+            <label class="commerce-check"><input name="updates" type="checkbox"> Save an updates preference in this sandbox</label>
+            <button type="submit">Save profile</button>
+          </form>
+        </div>
+        <div><h2>Your sandbox orders</h2><ul id="commerce-orders" class="records commerce-records"></ul></div>
+      </section>
+      <section id="commerce-drafts" class="panel" hidden>
+        <h2>Private listings and review</h2>
+        <form id="commerce-draft-form" hidden>
+          <label>Product title <input name="title" maxlength="240" required></label>
+          <label>Product kind <select name="kind" required></select></label>
+          <label>Description <textarea name="description" maxlength="1200" required></textarea></label>
+          <label>Units available <input name="stock" type="number" min="1" max="10000" step="1" required></label>
+          <label>Saved archive revision <select name="archive"></select></label>
+          <p class="hint">Originals and limited editions require an artwork archive entry. For other kinds, provide creator and provenance if no archive entry is selected.</p>
+          <label>Creator <input name="creator" maxlength="240"></label>
+          <label>Provenance <input name="source" maxlength="500"></label>
+          <button type="submit">Create private listing</button>
+        </form>
+        <ul id="commerce-draft-list" class="records commerce-records"></ul>
+      </section>
+      <section id="commerce-operations" class="panel" hidden>
+        <h2>Order operations</h2><ul id="operations-orders" class="records commerce-records"></ul>
+        <h3>Sandbox reconciliation</h3><p id="commerce-reconciliation"></p>
+        <ul id="commerce-balances" class="records commerce-records"></ul>
+        <h3>By product</h3><ul id="commerce-products" class="records commerce-records"></ul>
+      </section>
+    </div>
+  </main>
+  <footer><span>JURREAUISM ART-FACTS STUDIO &amp; SCHOOL</span><a href="/marketplace">Return to Marketplace</a></footer>
+</body>
+</html>

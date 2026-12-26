@@ -1,0 +1,72 @@
+:root {
+  font: 1rem/1.55 var(--jas-sans);
+  color: var(--jas-text);
+  background: var(--jas-ivory);
+  --ink: var(--jas-text);
+  --accent: var(--jas-soft-ivory);
+  --green: var(--jas-link);
+  --line: var(--jas-stone);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+a { color: inherit; text-underline-offset: .2em; }
+:focus-visible { outline: 3px solid var(--jas-focus); outline-offset: 4px; }
+.skip { position: absolute; top: -5rem; left: 1rem; background: #fff; padding: .65rem; z-index: 20; }
+.skip:focus { top: 1rem; }
+.masthead, footer { padding: 1rem max(5vw, 1rem); display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; --jas-focus: var(--jas-dark-accent); background: var(--jas-graphite); color: var(--jas-dark-text); }
+.wordmark { font-size: 1.75rem; font-weight: 850; letter-spacing: -.09em; text-decoration: none; }
+.wordmark span { color: var(--jas-dark-accent); }
+nav { display: flex; flex-wrap: wrap; gap: .6rem 1rem; }
+main { width: min(90%, 74rem); margin: auto; }
+.intro { padding: clamp(2rem, 6vw, 5rem) 0 1rem; }
+.eyebrow, footer span { font-size: .75rem; font-weight: 700; letter-spacing: .14em; }
+h1, h2, h3 { font-family: var(--jas-serif); font-weight: 400; line-height: 1.05; }
+h1 { font-size: clamp(2.8rem, 7vw, 6rem); margin: .4em 0 .25em; letter-spacing: -.05em; }
+h1 em { color: var(--green); }
+h2 { font-size: clamp(2rem, 4vw, 3.6rem); margin: .15em 0 .6em; }
+h3 { font-size: 1.45rem; margin-top: 0; }
+.status { min-height: 1.65em; font-weight: 650; }
+.panel { padding: clamp(1rem, 4vw, 3rem); background: var(--jas-white); border: 1px solid var(--line); margin-bottom: 1.5rem; scroll-margin-top: 1rem; }
+.columns, .studio-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(1rem, 4vw, 3rem); }
+.studio-grid { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+form { display: grid; gap: .8rem; align-content: start; }
+#signin-form { max-width: 30rem; }
+label { display: grid; gap: .25rem; font-weight: 650; }
+input, select, textarea, button { font: inherit; color: var(--ink); }
+input, select, textarea { width: 100%; min-width: 0; border: 1px solid var(--jas-field-border); background: #fff; border-radius: .15rem; padding: .55rem; }
+textarea { min-height: 5rem; resize: vertical; }
+input[type="color"] { min-height: 2.7rem; }
+button { width: fit-content; max-width: 100%; padding: .55rem .8rem; background: var(--accent); border: 1px solid var(--jas-field-border); font-weight: 650; cursor: pointer; }
+button:hover { background: var(--jas-ivory); border-color: var(--jas-link); }
+button:disabled { opacity: .6; cursor: progress; }
+.tools { display: flex; gap: .5rem; flex-wrap: wrap; }
+.tools label { flex: 1; min-width: 5rem; }
+canvas { display: block; width: 100%; height: auto; background: white; border: 1px solid var(--jas-field-border); }
+#canvas { touch-action: none; cursor: crosshair; }
+.hint { color: var(--jas-text-muted); font-size: .88rem; }
+#open-form, #sample-access { border-top: 1px solid var(--line); margin-top: 1.2rem; padding-top: 1.2rem; }
+.records { list-style: none; padding: 0; overflow-wrap: anywhere; }
+.records li, #request-detail, figure { padding: .75rem; border: 1px solid var(--line); margin: .6rem 0; overflow-wrap: anywhere; }
+.records p, figcaption { margin: .35rem 0; white-space: pre-wrap; }
+figcaption { margin-top: .75rem; }
+@media (max-width: 680px) {
+  .columns, .studio-grid { grid-template-columns: 1fr; }
+}
+
+.recovery-records { margin-top: 2rem; }
+#recovery-list code { overflow-wrap: anywhere; }
+#exhibition-preview { border-top: 1px solid var(--line); margin-top: 1.2rem; padding-top: 1rem; }
+#exhibition-preview h4 { margin: 0 0 .4rem; font: 1.25rem var(--jas-serif); }
+
+
+.school-assessments { margin-top: 2rem; }
+.school-assessments #assign-form { margin-bottom: 1rem; }
+.school-assessments .records button { margin-top: .5rem; }
+
+.overview-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.overview-grid section { padding: 1rem; border: 1px solid var(--line); overflow-wrap: anywhere; }
+.overview-grid h3 { margin-bottom: .75rem; }
+.overview-list { padding-left: 1.2rem; }
+.overview-list li { margin-bottom: .35rem; }
+@media (max-width: 760px) { .overview-grid { grid-template-columns: 1fr; } }

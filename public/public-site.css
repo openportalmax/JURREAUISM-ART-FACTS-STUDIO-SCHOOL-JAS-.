@@ -1,0 +1,44 @@
+/* Shared editorial layouts for the public institution. */
+.area-directory { background: var(--jas-white); }
+.directory-intro { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 1rem 3rem; }
+.directory-intro h2 { margin-bottom: 0; }
+.public-directory { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; margin: 2.5rem 0 0; list-style: none; border-top: 1px solid var(--jas-stone); }
+.public-directory li { border-bottom: 1px solid var(--jas-stone); padding: 1.5rem min(5vw, 3rem) 1.5rem 0; }
+.directory-number, .area-crumbs, .area-heading .eyebrow { font-size: .75rem; letter-spacing: .12em; }
+.public-directory h3 { font-family: var(--jas-serif); font-size: clamp(1.35rem, 3vw, 2rem); font-weight: 400; margin: .6rem 0; }
+.public-directory h3 a:hover, .area-content a:hover, .public-footer-links a:hover { text-decoration: underline; }
+.public-directory p { max-width: 31rem; line-height: 1.55; margin: 0; }
+.public-search { flex: 0 1 27rem; max-width: 27rem; }
+.public-search label, .enquiry-form label { display: block; font-weight: 700; margin-bottom: .5rem; }
+.public-search > div { display: flex; gap: .5rem; }
+.public-search input, .enquiry-form input, .enquiry-form select, .enquiry-form textarea {
+  min-width: 0; width: 100%; border: 1px solid var(--jas-field-border); border-radius: 0; padding: .8rem; color: var(--jas-text); background: var(--jas-ivory); font: inherit;
+}
+.public-search button, .enquiry-form button { border: 1px solid var(--jas-black); padding: .8rem 1.05rem; color: var(--jas-dark-text); background: var(--jas-black); font: inherit; cursor: pointer; }
+.public-search :focus-visible, .enquiry-form :focus-visible, main:focus-visible { outline: 3px solid var(--jas-focus); outline-offset: 3px; }
+.area-hero { padding: 1.7rem var(--jas-gutter) clamp(3.5rem, 9vw, 8.5rem); }
+.area-crumbs { display: flex; flex-wrap: wrap; gap: .7rem; list-style: none; margin: 0 0 3rem; padding: 0; color: var(--jas-dark-muted); }
+.area-crumbs li + li::before { content: "/"; margin-right: .7rem; }
+.area-crumbs a { text-decoration: underline; }
+.area-heading { max-width: 66rem; overflow-wrap: anywhere; }
+.area-heading .eyebrow { color: var(--jas-dark-accent); text-transform: uppercase; }
+.area-heading h1 { font-size: clamp(2.4rem, 7.5vw, 7rem); margin: .9rem 0 1.5rem; }
+.area-lede { font-size: clamp(1.05rem, 2vw, 1.4rem); color: var(--jas-dark-muted); margin-bottom: 0; line-height: 1.55; }
+.area-content { padding-top: clamp(2.5rem, 6vw, 5rem); }
+.area-content > section { max-width: 48rem; margin: 0 0 2.5rem; }
+.area-content h2, .area-directory h2 { font-size: clamp(2rem, 4vw, 3.8rem); }
+.area-content p, .room-index { max-width: var(--jas-reading-width); line-height: 1.65; }
+.area-links { display: flex; flex-wrap: wrap; gap: 1rem 2rem; margin-top: 2rem; }
+.area-links a, .area-content > p > a { border-bottom: 1px solid var(--jas-field-border); padding: .4rem 0; font-weight: 700; }
+.room-index { padding-left: 1.5rem; }
+.room-index li { padding: .45rem; border-bottom: 1px solid var(--jas-stone); }
+.enquiry-form { max-width: 34rem; margin-top: 1.5rem; }
+.enquiry-form input, .enquiry-form select, .enquiry-form textarea { margin-bottom: 1.1rem; display: block; }
+.enquiry-error { background: #f4dcd4; border-left: .25rem solid #803b27; padding: 1rem; }
+[role="search"] + h2 { margin-top: 2rem; }
+.public-footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 1.25rem; font-size: .85rem; }
+@media (max-width: 600px) {
+  .public-directory { grid-template-columns: 1fr; }
+  .area-crumbs { margin-bottom: 2.2rem; }
+  .public-footer-links { width: 100%; margin-top: 1.25rem; }
+}

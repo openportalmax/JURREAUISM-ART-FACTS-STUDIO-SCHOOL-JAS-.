@@ -1,0 +1,27 @@
+/* MAX-JAS-CLIENT-001 R1: working palette and system fonts for creative review. */
+:root {
+  --jas-ivory: #f3f0e9;
+  --jas-white: #faf9f6;
+  --jas-charcoal: #171717;
+  --jas-stone: #b8b0a4;
+  --jas-bronze: #a47c48;
+  --jas-black: #0b0b0d;
+  --jas-graphite: #202024;
+  --jas-soft-ivory: #eeeae2;
+  --jas-muted-bronze: #a88b61;
+  --jas-burgundy: #4a1726;
+
+  --jas-serif: Georgia, "Times New Roman", serif;
+  --jas-sans: system-ui, sans-serif;
+  --jas-gutter: clamp(1rem, 5vw, 5rem);
+  --jas-reading-width: 66ch;
+
+  --jas-text: var(--jas-charcoal);
+  --jas-text-muted: #5b5148;
+  --jas-link: #684622;
+  --jas-field-border: #766b5e;
+  --jas-focus: var(--jas-link);
+  --jas-dark-text: var(--jas-soft-ivory);
+  --jas-dark-muted: #c6bdb0;
+  --jas-dark-accent: var(--jas-muted-bronze);
+}

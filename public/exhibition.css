@@ -1,0 +1,105 @@
+.gallery-journey {
+  margin-top: 2.4rem;
+  padding-top: 1.8rem;
+  border-top: 1px solid var(--line);
+}
+.journey-head, .journey-controls, .journey-navigation, .journey-camera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .6rem 1rem;
+}
+.journey-head { justify-content: space-between; margin-bottom: 1rem; }
+.journey-head h3 { margin: 0; font-size: clamp(2rem, 5vw, 4rem); letter-spacing: -.045em; }
+.journey-head .eyebrow { margin: 0 0 .25rem; color: var(--green); }
+.journey-controls select { min-width: 9rem; }
+.journey-body { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: 1rem; }
+.journey-label { background: var(--jas-white); padding: clamp(.9rem, 2vw, 1.4rem); overflow-wrap: anywhere; }
+.journey-label h4 { font: 400 1.65rem/1.1 var(--jas-serif); margin: .35rem 0 .8rem; }
+.journey-label .eyebrow { margin: 0; }
+#journey-art-label { white-space: pre-wrap; }
+#journey-art-label:empty { display: none; }
+.journey-navigation, .journey-camera, #journey-work-picker { margin-top: .75rem; }
+.journey-navigation button, .journey-camera button { font-size: .875rem; }
+.journey-navigation button[aria-disabled="true"] { background: #eceade; border-color: #b0ad9c; cursor: default; }
+.journey-camera button[aria-pressed="true"] { background: var(--jas-graphite); color: var(--jas-dark-text); }
+.journey-stage {
+  --wall: #b7ac96;
+  --tone: #28312c;
+  --floor: #665d50;
+  container-type: inline-size;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  aspect-ratio: 16 / 9;
+  background: #191f1c;
+  perspective: 600px;
+}
+.journey-stage[data-room="threshold"] { --wall: #71665d; --tone: #2e2524; --floor: #493f3b; }
+.journey-stage[data-room="encounter"] { --wall: #e0d5bc; --tone: #665d49; --floor: #8f8268; }
+.journey-stage[data-room="duality"] { --wall: #959f90; --tone: #303a33; --floor: #5c655c; }
+.journey-stage[data-room="transformation"] { --wall: #af8573; --tone: #4b3330; --floor: #745d51; }
+.journey-stage[data-room="becoming"] { --wall: #c7bb9c; --tone: #6b5e45; --floor: #817158; }
+.journey-stage[data-room="the-artist"] { --wall: #858977; --tone: #30382e; --floor: #5e6456; }
+.journey-room {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transition: transform .45s ease;
+}
+.journey-room[data-look="left"] { transform: rotateY(12deg); }
+.journey-room[data-look="right"] { transform: rotateY(-12deg); }
+.journey-back, .journey-floor, .journey-ceiling, .journey-wall {
+  position: absolute;
+}
+.journey-back {
+  inset: 0;
+  display: grid;
+  place-items: center;
+  transform: translateZ(-43cqw);
+  background: radial-gradient(ellipse at 50% 20%, var(--wall) 25%, var(--tone) 120%);
+}
+.journey-back span {
+  position: absolute;
+  top: 9%;
+  left: 11%;
+  color: #fff;
+  background: #252c25;
+  font-size: clamp(.65rem, 2cqw, 1.2rem);
+  letter-spacing: .17em;
+  padding: .2em .45em;
+}
+.journey-back canvas {
+  width: 40%;
+  max-height: 70%;
+  object-fit: contain;
+  background: #fff;
+  border: clamp(2px, .6cqw, 6px) solid #292923;
+  box-shadow: 0 .4rem 1.6rem #221b1570;
+}
+.journey-floor, .journey-ceiling { left: 0; right: 0; height: 56cqw; }
+.journey-floor {
+  top: 100%;
+  transform-origin: top center;
+  transform: rotateX(-90deg);
+  background: repeating-linear-gradient(90deg, #0000 0 12%, #211f1b36 12% 12.4%), linear-gradient(var(--tone), var(--floor));
+}
+.journey-ceiling {
+  bottom: 100%;
+  transform-origin: bottom center;
+  transform: rotateX(90deg);
+  background: radial-gradient(ellipse at 50% 75%, var(--wall), var(--tone));
+}
+.journey-wall {
+  width: 56cqw;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(105deg, var(--wall), var(--tone));
+}
+.journey-wall-left { right: 100%; transform-origin: right center; transform: rotateY(-90deg); }
+.journey-wall-right { left: 100%; transform-origin: left center; transform: rotateY(90deg); }
+.journey-flat { margin: 0; }
+.journey-flat figcaption { margin: 0; }
+.journey-flat canvas + figcaption { margin-top: .5rem; }
+@media (max-width: 800px) { .journey-body { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .journey-room { transition: none; } }
