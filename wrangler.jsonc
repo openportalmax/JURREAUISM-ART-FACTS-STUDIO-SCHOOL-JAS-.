@@ -1,0 +1,10 @@
+{
+  "name": "jurreauism-art-facts-studio-school-jas",
+  "main": "src/cloudflare-worker.js",
+  "compatibility_date": "2026-12-17",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  }
+}
