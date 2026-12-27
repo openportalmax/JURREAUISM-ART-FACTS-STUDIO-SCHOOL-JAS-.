@@ -1441,3 +1441,157 @@ test('research citations pin private recovery revisions and survive snapshot ver
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('local rehearsal coordinates cited research, a private lesson and a Studio study across restore', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'jas-adaptive-'));
+  const live = join(dir, 'live.sqlite');
+  const copy = join(dir, 'copy.sqlite');
+  const final = join(dir, 'final.sqlite');
+  let app = await start(live, false, { workforceRehearsal: true });
+  try {
+    const workspace = new Workspace(app.kernel);
+    const school = new School(workspace);
+    const workforce = new WorkforceRehearsal(workspace);
+    const login = async name => {
+      const signedIn = await app.request('/api/session', { data: { key: workspace.issueKey(name) } });
+      assert.equal(signedIn.status, 201);
+      return { cookie: signedIn.headers.get('set-cookie').split(';')[0],
+        id: workspace.db.prepare('SELECT id FROM studio_accounts WHERE name = ?').get(name).id };
+    };
+    const coordinator = await login('Adaptive coordinator');
+    const teacher = await login('Adaptive teacher');
+    const student = await login('Adaptive student');
+    const post = (route, actor, data) => app.request(route, { cookie: actor.cookie, data });
+    const get = (route, actor) => app.request(route, { cookie: actor.cookie });
+    const create = async (route, actor, data, status = 201) => {
+      const result = await post(route, actor, data);
+      assert.equal(result.status, status, JSON.stringify(result.body));
+      return result.body;
+    };
+    workforce.setGrant('Adaptive coordinator', 'coordinator', true);
+    workforce.setGrant('Adaptive teacher', 'ICV-RESEARCH', true);
+    workforce.setGrant('Adaptive teacher', 'ICV-EDUCATION', true);
+    workforce.setGrant('Adaptive student', 'ICV-CREATIVE', true);
+    school.setGrant('Adaptive teacher', 'Adaptive student', true);
+
+    const intake = await create('/api/requests', coordinator, {
+      original: 'Prepare and assess a study based on a source', type: 'education', restrictions: 'Private synthetic rehearsal'
+    });
+    const request = '/api/requests/' + intake.id;
+    const decision = await create(request + '/decision', coordinator, {});
+    assert.equal(decision.strategy, 'educational');
+    assert.equal(decision.status, 'held-for-review');
+    const propose = (responsible, deliverable, dependencies) => create(request + '/work', coordinator, {
+      responsible, deliverable, dependencies, acceptance: 'Receive exact record', evidence: 'Saved reference', boundaries: 'Local only'
+    });
+    const research = await propose('ICV-RESEARCH', 'Source study', []);
+    const education = await propose('ICV-EDUCATION', 'Lesson preparation', [research.id]);
+    const creative = await propose('ICV-CREATIVE', 'Studio study', [education.id]);
+    const assignPath = proposal => '/api/workforce/proposals/' + proposal.id;
+    const assign = async (proposal, actor) => '/api/workforce/assignments/' +
+      (await create(assignPath(proposal), coordinator, { assignee: actor.id })).id;
+    const advance = (route, actor, data) => create(route, actor, data, 200);
+    const evidence = (kind, ref) => ({ action: 'submit', kind, recordId: ref.id, revision: 1, note: 'Review the saved reference.' });
+    assert.equal((await post(assignPath(education), coordinator, { assignee: teacher.id })).status, 409);
+    const researchRoute = await assign(research, teacher);
+    await advance(researchRoute, teacher, { action: 'accept' });
+    const record = { title: 'Private source title', classification: 'working',
+      attribution: 'Reported author', source: 'Synthetic notebook', notes: 'Private source detail' };
+    const preserved = await create('/api/records/recovery', teacher, record);
+    const noteInput = { title: 'Research study', classification: 'interpretation', citation: 'Notebook, page 3',
+      notes: 'Private research detail', citationSource: { id: preserved.id, version: 1 } };
+    const note = await create('/api/records/research', teacher, noteInput);
+    const archived = await create('/api/records/archive', teacher, { artifactKind: 'research', artifactId: note.id,
+      artifactVersion: 1, classification: 'working', attribution: 'Reported author', source: 'Study notebook' });
+    await advance(researchRoute, teacher, evidence('research', note));
+    await advance(researchRoute, coordinator, { action: 'review', note: 'Local reference received.' });
+    const educationRoute = await assign(education, teacher);
+    await advance(educationRoute, teacher, { action: 'accept' });
+
+    const lessonPath = '/api/school/lessons';
+    const draft = { title: 'Contrast study', instruction: 'Make an artwork in three values.',
+      researchSource: { id: note.id, version: 1, title: 'Forged' } };
+    assert.equal((await post(lessonPath, teacher, draft)).status, 403); // ICV rehearsal scope alone is insufficient.
+    school.setLessonAuthorGrant('Adaptive teacher', true);
+    const otherNote = await create('/api/records/research', student, {
+      title: 'Student source', classification: 'interpretation', citation: 'Student notebook', notes: 'Private student note'
+    });
+    assert.equal((await post(lessonPath, teacher, { ...draft, researchSource: { id: otherNote.id, version: 1 } })).status, 404);
+    const lesson = await create(lessonPath, teacher, draft);
+    assert.deepEqual(lesson.researchSource, { id: note.id, version: 1, title: note.title });
+    await create('/api/records/recovery/' + preserved.id, teacher, { ...record, baseVersion: 1, title: 'Corrected source' }, 200);
+    await create('/api/records/research/' + note.id, teacher, { ...noteInput, baseVersion: 1, title: 'New note',
+      citationSource: { id: preserved.id, version: 2 } }, 200);
+    await advance(educationRoute, teacher, { action: 'block', note: 'Waiting for an authorized local review.' });
+    assert.equal((await post(assignPath(creative), coordinator, { assignee: student.id })).status, 409);
+
+    snapshot(live, copy);
+    verifySnapshot(copy);
+    await app.stop();
+    app = await start(copy, false, { workforceRehearsal: true });
+    const interrupted = (await get('/api/workforce', teacher)).body.assignments[0];
+    assert.equal(interrupted.state, 'blocked');
+    await advance(educationRoute, coordinator, { action: 'resume', note: 'Continue the rehearsal.' });
+    const afterLesson = (await get(lessonPath, teacher)).body.lessons[0];
+    assert.deepEqual(afterLesson.researchSource, lesson.researchSource);
+    const archivedNote = (await get('/api/records/research/' + archived.artifactId + '?version=' + archived.artifactVersion, teacher)).body;
+    assert.equal(archivedNote.citationSource.version, 1);
+    assert.equal((await get('/api/records/recovery/' + preserved.id + '?version=1', teacher)).body.title, preserved.title);
+    const restoredSchool = new School(new Workspace(app.kernel));
+    restoredSchool.setLessonAuthorGrant('Adaptive teacher', false);
+    assert.equal((await post(educationRoute, teacher, evidence('lesson', lesson))).status, 403);
+    restoredSchool.setLessonAuthorGrant('Adaptive teacher', true);
+    await advance(educationRoute, teacher, evidence('lesson', lesson));
+    const history = (await get('/api/workforce', coordinator)).body.assignments[0].history;
+    assert.deepEqual(history.at(-1).details.evidence, { kind: 'lesson', id: lesson.id, revision: 1, title: lesson.title });
+    assert.ok(!JSON.stringify(history).includes(note.notes));
+    assert.ok(!JSON.stringify(history).includes(lesson.instruction));
+    await advance(educationRoute, coordinator, { action: 'review', note: 'Local lesson receipt reviewed.' });
+
+    const creativeRoute = await assign(creative, student);
+    await advance(creativeRoute, student, { action: 'accept' });
+    assert.equal((await post(creativeRoute, student, evidence('lesson', lesson))).status, 400);
+    const exercise = await create('/api/school/assignments', teacher, { studentId: student.id, lessonId: lesson.id, brief: 'Complete the study.' });
+    const assignedLesson = (await get('/api/lessons', student)).body.find(item => item.id === lesson.id);
+    assert.equal(assignedLesson.instruction, lesson.instruction);
+    assert.equal(Object.hasOwn(assignedLesson, 'researchSource'), false);
+    assert.equal((await get('/api/records/research/' + note.id, student)).status, 404);
+    const art = await create('/api/records/artwork', student, { title: 'Three values', strokes: drawing });
+    const study = await create('/api/records/submission', student, { artworkId: art.id, artworkVersion: 1, lessonId: lesson.id, reflection: 'Study reflection' });
+    const schoolRoute = '/api/school/assignments/' + exercise.id;
+    await create(schoolRoute + '/submit', student, { studyId: study.id });
+    await advance(creativeRoute, student, evidence('artwork', art));
+    await advance(creativeRoute, coordinator, { action: 'review', note: 'Local Studio receipt reviewed.' });
+    await create(schoolRoute + '/grade', teacher, { score: 91, feedback: 'Study assessed.' });
+    snapshot(copy, final);
+    verifySnapshot(final);
+    const corrupted = join(dir, 'corrupt.sqlite');
+    copyFileSync(final, corrupted);
+    const db = new DatabaseSync(corrupted);
+    try {
+      db.exec('DROP TRIGGER rehearsal_events_immutable_update');
+      db.prepare("UPDATE rehearsal_events SET details = json_set(details, '$.evidence.revision', 2) WHERE assignment = ? AND state = 'evidence-submitted'")
+        .run(educationRoute.split('/').at(-1));
+    } finally { db.close(); }
+    assert.throws(() => verifySnapshot(corrupted), /rehearsal lesson evidence check failed/);
+    assert.throws(() => snapshot(corrupted, join(dir, 'rejected.sqlite')), /rehearsal lesson evidence check failed/);
+    const mismatched = join(dir, 'wrong-owner.sqlite');
+    copyFileSync(final, mismatched);
+    const wrongOwner = new DatabaseSync(mismatched);
+    try {
+      wrongOwner.exec('DROP TRIGGER school_lesson_research_no_update');
+      wrongOwner.prepare('UPDATE school_lesson_research SET instructor = ?, research_id = ? WHERE lesson = ?')
+        .run(student.id, otherNote.id, lesson.id);
+    } finally { wrongOwner.close(); }
+    assert.throws(() => verifySnapshot(mismatched), /lesson research link check failed/);
+    await app.stop();
+    app = await start(final, false, { workforceRehearsal: true });
+    assert.equal((await get('/api/school/assignments', student)).body.assignments[0].score, 91);
+    assert.equal((await get(schoolRoute + '/study', student)).body.version, 1);
+    assert.equal((await get('/api/workforce', coordinator)).body.assignments.length, 3);
+    assert.ok((await get('/api/workforce', coordinator)).body.assignments.every(item => item.state === 'reviewed'));
+  } finally {
+    await app.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

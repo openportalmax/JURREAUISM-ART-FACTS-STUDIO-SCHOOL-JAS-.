@@ -12,7 +12,15 @@
 
 **NEW IMPLEMENTATION SPECIFICATION — v1.** Applicability is an engineering analysis of the current [matrix](JAS-MASTER-004-FULL-BUILD-OUT-EXECUTION-MATRIX.md); it does not alter a package, grant authority or establish acceptance. The original title, dependency, proposed lead, implementation gap and acceptance target below are transcribed from that matrix. Status and source evidence remain authoritative in the linked matrix, including its qualification that leads and dependency edges are planning assumptions. Interface descriptions identify the related contract boundary, not a claim that an interface exists. Layer numbers refer to the [ordered register](JAS-MAX-VIRTUAL-15-LAYER-ARCHITECTURE-REGISTER.md).
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:bb90e9e6b40ac66772c717c91ee389a0af2acf838118f771208c20da4379080e -->
+
 Each row is a many-to-many applicability assignment. Layer 01 supplies the institutional target; Layer 02 specifies system boundaries; other listed layers contribute the relevant component, contract, behavior, workflow, UX, intelligence, runtime, security, provider, test, reliability, operations and qualification work. Omissions mean no separate package-specific artifact is presently identified for that layer, not an exemption from applicable governance or security controls. Detailed interfaces and unresolved implementation choices are in [Layer 02](JAS-MAX-VIRTUAL-SYSTEMS-ENGINEERING-SPECIFICATION.md). Matrix dependencies are acceptance dependencies, not a ban on independent engineering.
+
+**Local continuation evidence.** WP040 and WP050 preserve the research and Recovery revisions used by WP027–WP028 lesson authors. WP031 and WP034 then deliver and assess a Studio study without disclosing the instructor's research pin. WP060–WP061 use the existing private dependency and review rehearsal; its education receipt identifies the immutable lesson, not its contents. WP085 verifies the new links before accepting a snapshot. See the [controlling matrix](JAS-MASTER-004-FULL-BUILD-OUT-EXECUTION-MATRIX.md) and [integrated test](../test/server.test.js). This evidence note leaves the original package fields, dependencies, layer mappings, and dispositions in place.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## WP001 — Repository source recovery
 

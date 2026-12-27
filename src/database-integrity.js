@@ -43,6 +43,30 @@ function verifyAssignedLessons(db, hasLessons) {
   }
 }
 
+function verifyLessonResearch(db) {
+  const mismatch = db.prepare(`SELECT 1 FROM school_lesson_research p JOIN school_lessons l ON l.id = p.lesson
+    WHERE p.instructor <> l.instructor LIMIT 1`).get();
+  if (mismatch) throw new Error('Snapshot lesson research link check failed.');
+}
+
+function verifyRehearsalLessonEvidence(db, hasLessons) {
+  const find = hasLessons && db.prepare('SELECT title FROM school_lessons WHERE instructor = ? AND id = ?');
+  const events = db.prepare(`SELECT e.actor, e.details, a.assignee, p.proposal FROM rehearsal_events e
+    JOIN rehearsal_assignments a ON a.id = e.assignment JOIN work_packages p ON p.id = a.proposal
+    WHERE e.state = 'evidence-submitted'`);
+  const invalid = () => { throw new Error('Snapshot rehearsal lesson evidence check failed.'); };
+  for (const { actor, details, assignee, proposal } of events.iterate()) {
+    let ref;
+    try { ref = JSON.parse(details)?.evidence; } catch { invalid(); }
+    if (ref?.kind !== 'lesson') continue;
+    let responsible;
+    try { responsible = JSON.parse(proposal)?.responsible; } catch { invalid(); }
+    if (actor !== assignee || responsible !== 'ICV-EDUCATION' || ref.revision !== 1
+        || typeof ref.id !== 'string' || typeof ref.title !== 'string'
+        || !find || find.get(assignee, ref.id)?.title !== ref.title) invalid();
+  }
+}
+
 function verifySchoolSubmissions(db) {
   const findStudy = db.prepare(`SELECT payload FROM studio_records
     WHERE owner = ? AND kind = 'submission' AND id = ? ORDER BY version DESC LIMIT 1`);
@@ -130,6 +154,12 @@ export function verifyDatabase(db, { requireWorkspace = false, thorough = false 
   }
   const table = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?");
   const hasOriginals = !!table.get('recovery_originals');
+  const hasLessons = !!table.get('school_lessons');
+  if (table.get('school_lesson_research')) {
+    if (!hasLessons) throw new Error('Snapshot lesson research link check failed.');
+    verifyLessonResearch(db);
+  }
+  if (table.get('rehearsal_events')) verifyRehearsalLessonEvidence(db, hasLessons);
   if (requireWorkspace) {
     const required = ['requests', 'events', 'work_packages', 'studio_accounts', 'studio_sessions', 'studio_records', 'recovery_originals'];
     if (!required.every(name => table.get(name))) throw new Error('Required JAS workspace tables are missing.');
@@ -140,7 +170,7 @@ export function verifyDatabase(db, { requireWorkspace = false, thorough = false 
     verifyRevisionLinks(db);
     verifyRightsEvidence(db);
     verifyQualificationDrafts(db);
-    if (table.get('school_assignments')) verifyAssignedLessons(db, !!table.get('school_lessons'));
+    if (table.get('school_assignments')) verifyAssignedLessons(db, hasLessons);
     if (table.get('school_assignments') && table.get('school_submissions')) verifySchoolSubmissions(db);
   }
   if (hasOriginals) {

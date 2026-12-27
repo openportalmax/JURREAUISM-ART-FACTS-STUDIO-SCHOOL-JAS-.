@@ -58,8 +58,8 @@ export function setupWorkforce({ el, api, node, button, list, run, notify, evide
     if (item.allowed.includes('accept')) entry.append(button('Accept rehearsal assignment', () => progress(item, { action: 'accept' })));
     if (item.allowed.includes('submit')) {
       const form = document.createElement('form');
-      const targets = evidenceTargets();
-      if (!targets.length) entry.append(node('p', 'Save an artwork, research note, archive entry, exhibition draft, or publication draft first.'));
+      const targets = evidenceTargets(item.role);
+      if (!targets.length) entry.append(node('p', 'Save an eligible workspace record before submitting evidence.'));
       else {
         addField(form, 'Saved evidence revision', choice('evidence', targets.map(target => [target.value, target.label]), 'Choose a saved revision'));
         note(form, 'Evidence note');

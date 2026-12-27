@@ -161,7 +161,8 @@ test('older School backups without lesson tables remain verifiable and migrate w
     const school = new School(workspace);
     school.setGrant('Legacy instructor', 'Legacy student', true);
     assignment = school.assign(instructor, { studentId: student, lessonId: 'value-study', brief: 'A legacy assignment.' });
-    kernel.db.exec('DROP TABLE school_lessons; DROP TABLE school_lesson_authors');
+    // A backup from before lesson authoring has none of its tables.
+    kernel.db.exec('DROP TABLE school_lesson_research; DROP TABLE school_lessons; DROP TABLE school_lesson_authors');
     snapshot(source, backup);
   } finally {
     kernel.close();

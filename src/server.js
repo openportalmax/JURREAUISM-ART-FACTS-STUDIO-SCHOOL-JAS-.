@@ -87,7 +87,7 @@ function downloadName(name) {
 export function createJasServer({ kernel, sample = false, publicEnquiries = sample, commerceSandbox = sample, workforceRehearsal = false }) {
   const workspace = new Workspace(kernel);
   const school = new School(workspace);
-  const workforce = workforceRehearsal ? new WorkforceRehearsal(workspace) : null;
+  const workforce = workforceRehearsal ? new WorkforceRehearsal(workspace, { school }) : null;
   const commerce = commerceSandbox ? (sample ? seedCommerceDemo(workspace) : new Commerce(workspace)) : null;
   return createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (request, response) => {
     response.setHeader('X-Content-Type-Options', 'nosniff');

@@ -11,6 +11,7 @@ const recordPath = kind => '/api/records/' + kind;
 const fields = form => Object.fromEntries(new FormData(form));
 let artList = [];
 let lessons = [];
+let authoredLessonEvidence = [];
 let submissions = [];
 let researchRecords = [];
 let exhibitions = [];
@@ -133,6 +134,9 @@ const schoolPath = '/api/school/assignments';
 async function refreshLessons() {
   const [available, authored] = await Promise.all([api('/api/lessons'), api('/api/school/lessons')]);
   lessons = available;
+  authoredLessonEvidence = authored.mayAuthor ? authored.lessons.map(lesson => ({
+    value: 'lesson:' + lesson.id, kind: 'lesson', id: lesson.id, version: 1, label: lesson.title + ' · private lesson'
+  })) : [];
   options(el('lesson'), lessons.map(item => ({ value: item.id, label: item.title })), 'Choose a lesson');
   options(el('assign-form').elements.lessonId, lessons.filter(item => item.assignable !== false)
     .map(item => ({ value: item.id, label: item.title })), 'Choose a lesson');
@@ -141,6 +145,7 @@ async function refreshLessons() {
   list('authored-lesson-list', authored.lessons, lesson => {
     const item = node('li', '');
     item.append(node('strong', lesson.title), node('p', lesson.instruction));
+    if (lesson.researchSource) item.append(node('p', 'Private research: ' + citationLabel(lesson.researchSource)));
     return item;
   }, 'No private lessons yet.');
   paintLesson();
@@ -239,6 +244,12 @@ async function refreshAssignments(focusId) {
 const classifications = { 'source-claim': 'Claim from a source', interpretation: 'Interpretation', 'original-theory': 'Original theory' };
 async function refreshResearch() {
   researchRecords = await api(recordPath('research'));
+  const select = el('lesson-create-form').elements.researchSource;
+  const choices = researchRecords.map(note => ({ value: citationKey(note), label: citationLabel(note) }));
+  if (select.value && !choices.some(option => option.value === select.value)) {
+    choices.push({ value: select.value, label: select.selectedOptions[0].text });
+  }
+  options(select, choices, 'No research reference');
   updateArchiveTargets();
   showNotes();
 }
@@ -362,10 +373,11 @@ function archiveTargets() {
       kind, id: item.id, version: item.version
     })));
 }
-const workforce = setupWorkforce({ el, api, node, button, list, run, notify, evidenceTargets: () => [
+const workforce = setupWorkforce({ el, api, node, button, list, run, notify, evidenceTargets: role => [
   ...archiveTargets(), ...archiveEntries.map(item => ({ value: `archive:${item.id}:${item.version}`, label: `${item.title} · archive v${item.version}`,
     kind: 'archive', id: item.id, version: item.version })),
-  ...institution.publicationEvidence()
+  ...institution.publicationEvidence(),
+  ...(role === 'ICV-EDUCATION' ? authoredLessonEvidence : [])
 ] });
 const institution = setupInstitution({ el, api, node, button, list, options, run, notify,
   archiveEntries: () => archiveEntries, recoveryEntries: () => recoveryEntries,
@@ -823,9 +835,15 @@ el('refresh-assignments').addEventListener('click', run(async () => {
 }));
 el('lesson-create-form').addEventListener('submit', run(async () => {
   const form = el('lesson-create-form');
-  await api('/api/school/lessons', fields(form));
+  const { researchSource, ...input } = fields(form);
+  if (researchSource) {
+    const [id, revision] = researchSource.split(':');
+    input.researchSource = { id, version: Number(revision) };
+  }
+  await api('/api/school/lessons', input);
   form.reset();
   await refreshLessons();
+  await workforce.refresh();
   notify('Private lesson saved.');
 }));
 el('assign-form').addEventListener('submit', run(async () => {

@@ -126,6 +126,10 @@
           <form id="lesson-create-form" hidden>
             <label>Lesson title <input name="title" maxlength="100" required></label>
             <label>Lesson instructions <textarea name="instruction" maxlength="2000" required></textarea></label>
+            <label>Private research reference (optional) <select name="researchSource">
+              <option value="">No research reference</option>
+            </select></label>
+            <p class="hint">Students receive the lesson instructions. The research note stays in your workspace.</p>
             <button type="submit">Save private lesson</button>
           </form>
           <ul id="authored-lesson-list" class="records"></ul>

@@ -18,8 +18,9 @@ function recordInput(value) {
 
 // These records prove a local human handoff only. They do not call Kernel.dispatch.
 export class WorkforceRehearsal {
-  constructor(workspace) {
+  constructor(workspace, { school } = {}) {
     this.workspace = workspace;
+    this.school = school;
     this.kernel = workspace.kernel;
     this.db = workspace.db;
     this.db.exec(`
@@ -177,8 +178,11 @@ export class WorkforceRehearsal {
       if (isWorker && action === 'accept' && state === 'assigned') {
         next = 'accepted';
       } else if (isWorker && action === 'submit' && ['accepted', 'changes-requested'].includes(state)) {
-        if (!evidenceKinds.has(input.kind) || !Number.isSafeInteger(input.revision) || input.revision < 1) reject(400, 'Choose an exact saved evidence revision.');
-        const artifact = this.workspace.get(actor, input.kind, required(input.recordId, 'Evidence record', 36), input.revision);
+        const lessonEvidence = input.kind === 'lesson' && work.responsible === 'ICV-EDUCATION' && input.revision === 1 && this.school;
+        if (!(lessonEvidence || evidenceKinds.has(input.kind)) || !Number.isSafeInteger(input.revision) || input.revision < 1) reject(400, 'Choose an exact saved evidence revision.');
+        const recordId = required(input.recordId, 'Evidence record', 36);
+        const artifact = lessonEvidence ? this.school.lessonEvidence(actor, recordId)
+          : this.workspace.get(actor, input.kind, recordId, input.revision);
         details = { evidence: { kind: input.kind, id: artifact.id, revision: artifact.version, title: artifact.title },
           note: required(input.note, 'Evidence note') };
         next = 'evidence-submitted';

@@ -26,6 +26,13 @@ export class School {
         title TEXT NOT NULL, instruction TEXT NOT NULL, created_at TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS school_lessons_instructor ON school_lessons(instructor);
+      CREATE TABLE IF NOT EXISTS school_lesson_research (
+        lesson TEXT PRIMARY KEY REFERENCES school_lessons(id), instructor TEXT NOT NULL,
+        kind TEXT NOT NULL DEFAULT 'research' CHECK(kind = 'research'),
+        research_id TEXT NOT NULL, research_version INTEGER NOT NULL CHECK(research_version >= 1),
+        FOREIGN KEY(instructor, kind, research_id, research_version)
+          REFERENCES studio_records(owner, kind, id, version)
+      );
       CREATE TABLE IF NOT EXISTS school_assignments (
         id TEXT PRIMARY KEY, instructor TEXT NOT NULL REFERENCES studio_accounts(id),
         student TEXT NOT NULL REFERENCES studio_accounts(id),
@@ -43,7 +50,7 @@ export class School {
         feedback TEXT NOT NULL, graded_at TEXT NOT NULL
       );
     `);
-    for (const table of ['school_assignments', 'school_submissions', 'school_assessments', 'school_lessons']) {
+    for (const table of ['school_assignments', 'school_submissions', 'school_assessments', 'school_lessons', 'school_lesson_research']) {
       this.db.exec(`
         CREATE TRIGGER IF NOT EXISTS ${table}_no_update BEFORE UPDATE ON ${table}
           BEGIN SELECT RAISE(ABORT, 'school records are immutable'); END;
@@ -65,8 +72,21 @@ export class School {
   }
 
   authoredLessons(instructor) {
-    return this.db.prepare(`SELECT id, title, instruction, created_at AS createdAt FROM school_lessons
-      WHERE instructor = ? ORDER BY rowid DESC`).all(instructor);
+    return this.db.prepare(`SELECT l.id, l.title, l.instruction, l.created_at AS createdAt,
+      r.id AS researchId, r.version AS researchVersion, r.title AS researchTitle
+      FROM school_lessons l LEFT JOIN school_lesson_research p ON p.lesson = l.id AND p.instructor = l.instructor
+      LEFT JOIN studio_records r ON r.owner = p.instructor AND r.kind = p.kind
+        AND r.id = p.research_id AND r.version = p.research_version
+      WHERE l.instructor = ? ORDER BY l.rowid DESC`).all(instructor)
+      .map(({ researchId, researchVersion, researchTitle, ...lesson }) => researchId
+        ? { ...lesson, researchSource: { id: researchId, version: researchVersion, title: researchTitle } } : lesson);
+  }
+
+  lessonEvidence(instructor, id) {
+    if (!this.canAuthor(instructor)) throw new WorkspaceError(403, 'Lesson authoring access is required.');
+    const lesson = this.db.prepare('SELECT id, title FROM school_lessons WHERE id = ? AND instructor = ?').get(id, instructor);
+    if (!lesson) throw new WorkspaceError(404, 'Lesson not found.');
+    return { ...lesson, version: 1 };
   }
 
   availableLessons(owner) {
@@ -91,9 +111,21 @@ export class School {
       if (!this.canAuthor(instructor)) throw new WorkspaceError(403, 'Lesson authoring access is required.');
       const { count } = this.db.prepare('SELECT count(*) AS count FROM school_lessons WHERE instructor = ?').get(instructor);
       if (count >= 250) throw new WorkspaceError(409, 'This instructor has reached the lesson limit.');
+      const ref = input.researchSource;
+      let research;
+      if (ref !== undefined) {
+        if (!ref || typeof ref !== 'object' || Array.isArray(ref) ||
+            !Number.isSafeInteger(ref.version) || ref.version < 1) {
+          throw new WorkspaceError(400, 'Choose an exact research revision.');
+        }
+        research = this.workspace.get(instructor, 'research', required(ref.id, 'Research record', 36), ref.version);
+      }
       const id = randomUUID();
       this.db.prepare('INSERT INTO school_lessons VALUES (?, ?, ?, ?, ?)')
         .run(id, instructor, title, instruction, new Date().toISOString());
+      if (research) this.db.prepare(`INSERT INTO school_lesson_research
+        (lesson, instructor, research_id, research_version) VALUES (?, ?, ?, ?)`)
+        .run(id, instructor, research.id, research.version);
       return this.authoredLessons(instructor).find(lesson => lesson.id === id);
     });
   }

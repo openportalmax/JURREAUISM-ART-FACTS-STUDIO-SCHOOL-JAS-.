@@ -48,7 +48,23 @@ An independent remote clone and the preserved offline bundle (task output: `JAS-
 
 ## Current local worktree increment
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:9fce9865155fb9e80f28afe57062f46b6635c873008f827a6b2587f14a50324e -->
+
 WP027 now has private lesson authoring behind a separate explicit grant, integrated with existing assignments, student studies and local snapshot checks. The local test suite passes 40 tests; the hosted backend and independent qualification remain unverified. Current working statuses: **63 PARTIAL, 14 BLOCKED, 13 NOT VERIFIED; 0 accepted**. The earlier 62/14/14 count above describes the prior source snapshot.
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:ca65aecf2a8b5851cbb6caa0c414a3b15f2f7a03baaf36255626fedb3ba492ee -->
+
+**Adaptive workflow continuation (WP027–WP028, WP031, WP034, WP040, WP050, WP060–WP061, WP085).** The private School author can pin an exact [research revision](../src/school.js) that retains its WP040 Recovery citation after source corrections. The School link is visible only to the author. With an explicit local education scope and separate School authoring grant, the operator can provide a lesson reference in the existing [BEEMAX rehearsal](../src/workforce.js). The coordinator sees the lesson title and ID, while the student receives only assigned instructions. The [integrated HTTP regression](../test/server.test.js) shows a Research → Education → Creative handoff, interruption, verified restore and grading, plus rejection of corrupted links. These are local human handoffs; operating department mandates, authentic provenance, production custody and live ICV permissions are still unverified. No package status or Layer 03 authorization changed.
+
+**Shared Preview verification (local synthetic workspace).** An instructor linked Research revision 1 while creating a lesson, assigned the lesson, opened the submitted Studio revision and graded it. The assigned student saw the instructions and score and could read their own study, but the instructor research read returned 404. An unassigned account received 404 for both. The coordinator reviewed the lesson reference without seeing the lesson instructions or research. This adds browser evidence to the existing WP027, WP028, WP031, WP034, WP040 and WP060 rehearsal evidence. The hosted, authority and independent acceptance gates remain open.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Critical shared dependencies
 
