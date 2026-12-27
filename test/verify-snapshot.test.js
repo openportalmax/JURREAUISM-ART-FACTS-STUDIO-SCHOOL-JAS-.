@@ -162,7 +162,19 @@ test('older School backups without lesson tables remain verifiable and migrate w
     school.setGrant('Legacy instructor', 'Legacy student', true);
     assignment = school.assign(instructor, { studentId: student, lessonId: 'value-study', brief: 'A legacy assignment.' });
     // A backup from before lesson authoring has none of its tables.
-    kernel.db.exec('DROP TABLE school_lesson_research; DROP TABLE school_lessons; DROP TABLE school_lesson_authors');
+    kernel.db.exec(`
+      DROP VIEW school_active_enrolments;
+      DROP TABLE school_course_assignments;
+      DROP TABLE school_withdrawals;
+      DROP TABLE school_enrolments;
+      DROP TABLE school_course_events;
+      DROP TABLE school_curriculum_lessons;
+      DROP TABLE school_curriculum_revisions;
+      DROP TABLE school_curricula;
+      DROP TABLE school_lesson_research;
+      DROP TABLE school_lessons;
+      DROP TABLE school_lesson_authors;
+    `);
     snapshot(source, backup);
   } finally {
     kernel.close();

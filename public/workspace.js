@@ -3,6 +3,7 @@ import { render, setupDrawing } from './drawing.js';
 import { setupWorkforce } from './workforce.js';
 import { setupInstitution } from './institution.js';
 import { setupArtQuality } from './art-quality.js';
+import { setupCourses } from './school-courses.js';
 
 const el = id => document.getElementById(id);
 const show = (id, visible) => { el(id).hidden = !visible; };
@@ -130,6 +131,7 @@ async function refreshSubmissions() {
 }
 
 const schoolPath = '/api/school/assignments';
+const courses = setupCourses({ el, api, node, button, run, notify, refreshAssignments });
 
 async function refreshLessons() {
   const [available, authored] = await Promise.all([api('/api/lessons'), api('/api/school/lessons')]);
@@ -149,6 +151,7 @@ async function refreshLessons() {
     return item;
   }, 'No private lessons yet.');
   paintLesson();
+  return authored.lessons;
 }
 
 async function showStudy(id) {
@@ -200,8 +203,9 @@ function attachStudyForm(entry, eligible) {
 }
 
 async function refreshAssignments(focusId) {
-  await refreshLessons();
+  const authored = await refreshLessons();
   const { assignments, roster } = await api(schoolPath);
+  await courses.refresh(authored, roster);
   const form = el('assign-form');
   options(form.elements.studentId, roster.map(student => ({ value: student.id, label: student.name })), 'Choose a student');
   show('assign-form', roster.length > 0);
@@ -229,9 +233,10 @@ async function refreshAssignments(focusId) {
       heading.tabIndex = -1;
       focus = heading;
     }
+    if (entry.withdrawn) item.append(node('p', 'Course access ended. Your assignment history is retained.'));
     if (entry.studyId) item.append(button('View submitted artwork', () => showStudy(entry.id)));
     if (entry.score !== null) item.append(node('p', `Score: ${entry.score}/100`), node('p', entry.feedback));
-    if (entry.role === 'student' && entry.status === 'assigned') {
+    if (entry.role === 'student' && entry.status === 'assigned' && !entry.withdrawn) {
       const eligible = submissions.filter(study => study.lessonId === entry.lessonId);
       item.append(eligible.length ? attachStudyForm(entry, eligible) : node('p', 'Submit a study for this lesson above to answer the assignment.'));
     }
@@ -842,7 +847,7 @@ el('lesson-create-form').addEventListener('submit', run(async () => {
   }
   await api('/api/school/lessons', input);
   form.reset();
-  await refreshLessons();
+  await refreshAssignments();
   await workforce.refresh();
   notify('Private lesson saved.');
 }));

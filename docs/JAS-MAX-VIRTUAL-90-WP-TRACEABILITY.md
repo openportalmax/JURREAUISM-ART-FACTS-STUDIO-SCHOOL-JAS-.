@@ -18,7 +18,15 @@
 
 Each row is a many-to-many applicability assignment. Layer 01 supplies the institutional target; Layer 02 specifies system boundaries; other listed layers contribute the relevant component, contract, behavior, workflow, UX, intelligence, runtime, security, provider, test, reliability, operations and qualification work. Omissions mean no separate package-specific artifact is presently identified for that layer, not an exemption from applicable governance or security controls. Detailed interfaces and unresolved implementation choices are in [Layer 02](JAS-MAX-VIRTUAL-SYSTEMS-ENGINEERING-SPECIFICATION.md). Matrix dependencies are acceptance dependencies, not a ban on independent engineering.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:ad162e1af0e7e3a5dc42536dbf943a6b611959a39cce4c645cf32945d78ede8d -->
+
 **Local continuation evidence.** WP040 and WP050 preserve the research and Recovery revisions used by WP027–WP028 lesson authors. WP031 and WP034 then deliver and assess a Studio study without disclosing the instructor's research pin. WP060–WP061 use the existing private dependency and review rehearsal; its education receipt identifies the immutable lesson, not its contents. WP085 verifies the new links before accepting a snapshot. See the [controlling matrix](JAS-MASTER-004-FULL-BUILD-OUT-EXECUTION-MATRIX.md) and [integrated test](../test/server.test.js). This evidence note leaves the original package fields, dependencies, layer mappings, and dispositions in place.
+
+**Curriculum and enrolment continuation.** WP027 supplies the ordered curriculum revisions and WP028 pins the revision a learner receives. Through the existing School and Studio interfaces, WP031 assignments use lessons from that revision, WP034 records the resulting feedback, and WP035 contributes local progress from distinct assessed lessons. WP040 source pins remain instructor-private. WP085 checks course references and ownership on restore. See the [School contracts](school-curriculum.md), [course service](../src/school-courses.js) and [HTTP and restore tests](../test/server.test.js). These are locally verified links between existing packages. No mapped layers, original package fields, authority boundaries or dispositions change.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 

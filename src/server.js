@@ -30,6 +30,7 @@ const files = new Map([
   ['/app.js', ['app.js', js]],
   ['/workspace.js', ['workspace.js', js]],
   ['/workforce.js', ['workforce.js', js]],
+  ['/school-courses.js', ['school-courses.js', js]],
   ['/art-quality.js', ['art-quality.js', js]],
   ['/institution.js', ['institution.js', js]],
   ['/drawing.js', ['drawing.js', js]],
@@ -160,6 +161,28 @@ export function createJasServer({ kernel, sample = false, publicEnquiries = samp
         if (pathname === '/api/school/lessons') {
           if (method === 'GET') return json(response, 200, { mayAuthor: school.canAuthor(owner), lessons: school.authoredLessons(owner) });
           if (method === 'POST') return json(response, 201, school.createLesson(owner, await readMemberJson()));
+        }
+        if (pathname === '/api/school/curricula') {
+          if (method === 'GET') return json(response, 200, school.courses.curricula(owner));
+          if (method === 'POST') return json(response, 201, school.courses.save(owner, await readMemberJson()));
+        }
+        const curriculum = /^\/api\/school\/curricula\/([a-f0-9-]{36})$/.exec(pathname);
+        if (curriculum) {
+          if (method === 'GET') return json(response, 200, school.courses.curriculum(owner, curriculum[1],
+            url.searchParams.has('version') ? Number(url.searchParams.get('version')) : undefined));
+          if (method === 'POST') return json(response, 200, school.courses.save(owner, await readMemberJson(), curriculum[1]));
+        }
+        if (pathname === '/api/school/courses' && method === 'GET') return json(response, 200, school.courses.courses(owner));
+        const course = /^\/api\/school\/courses\/([a-f0-9-]{36})\/(admissions|enrolments)$/.exec(pathname);
+        if (course && method === 'POST') {
+          const input = await readMemberJson();
+          return course[2] === 'admissions'
+            ? json(response, 200, school.courses.admissions(owner, course[1], input))
+            : json(response, 201, school.courses.enrol(owner, course[1], input));
+        }
+        const withdraw = /^\/api\/school\/enrolments\/([a-f0-9-]{36})\/withdraw$/.exec(pathname);
+        if (withdraw && method === 'POST') {
+          return json(response, 200, school.courses.withdraw(owner, withdraw[1], await readMemberJson()));
         }
         if (pathname === '/api/school/assignments') {
           if (method === 'GET') return json(response, 200, { assignments: school.visibleAssignments(owner), roster: school.roster(owner) });

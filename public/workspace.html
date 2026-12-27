@@ -134,6 +134,29 @@
           </form>
           <ul id="authored-lesson-list" class="records"></ul>
         </section>
+        <details class="school-assessments" id="school-courses">
+          <summary>Curriculum and courses</summary>
+          <p class="hint">Private courses for students with an existing teaching grant.</p>
+          <form id="curriculum-form" hidden>
+            <h3 id="curriculum-heading">New curriculum</h3>
+            <label>Curriculum title <input name="title" maxlength="100" required></label>
+            <label>Learning objective <textarea name="objective" maxlength="2000" required></textarea></label>
+            <fieldset>
+              <legend>Lessons in teaching order</legend>
+              <label>Private lesson <select id="curriculum-lesson"></select></label>
+              <button type="button" id="add-curriculum-lesson">Add to lesson order</button>
+              <ol id="curriculum-order"></ol>
+            </fieldset>
+            <button type="submit">Save curriculum</button>
+            <button type="button" id="cancel-curriculum-edit" hidden>Cancel curriculum edit</button>
+          </form>
+          <div id="teaching-courses" hidden>
+            <h3>Courses I teach</h3>
+            <ul class="records" id="teaching-course-list"></ul>
+          </div>
+          <h3>My course enrolments</h3>
+          <ul class="records" id="learning-course-list"></ul>
+        </details>
         <div class="school-assessments">
           <h3>Assignments &amp; assessment</h3>
           <p class="hint">Use a submitted study to answer an assignment. Your instructor can review that study and record feedback.</p>

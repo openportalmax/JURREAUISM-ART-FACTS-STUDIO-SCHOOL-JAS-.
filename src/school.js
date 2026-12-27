@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { WorkspaceError, lessons } from './workspace.js';
+import { SchoolCourses } from './school-courses.js';
 
 function required(value, label, max) {
   if (typeof value !== 'string' || !value.trim() || value.length > max) {
@@ -58,6 +59,7 @@ export class School {
           BEGIN SELECT RAISE(ABORT, 'school records are immutable'); END;
       `);
     }
+    this.courses = new SchoolCourses(this);
   }
 
   setLessonAuthorGrant(instructorName, allowed) {
@@ -93,7 +95,12 @@ export class School {
     const assigned = this.db.prepare(`SELECT l.id, l.title, l.instruction, l.instructor AS authorId FROM school_lessons l
       WHERE l.instructor = ? OR EXISTS (
         SELECT 1 FROM school_assignments a WHERE a.lesson = l.id AND a.student = ?
-      ) ORDER BY l.rowid DESC`).all(owner, owner);
+          AND NOT EXISTS (SELECT 1 FROM school_course_assignments p WHERE p.assignment = a.id)
+      ) OR EXISTS (
+        SELECT 1 FROM school_active_enrolments e JOIN school_curriculum_lessons p
+          ON p.curriculum = e.curriculum AND p.version = e.version
+        WHERE e.student = ? AND p.lesson = l.id
+      ) ORDER BY l.rowid DESC`).all(owner, owner, owner);
     const canAuthor = this.canAuthor(owner);
     return [...lessons, ...assigned.map(({ authorId, ...lesson }) => ({
       ...lesson, assignable: authorId === owner && canAuthor
@@ -156,19 +163,22 @@ export class School {
              person.name AS student, teacher.name AS instructor,
              CASE WHEN a.student = ? THEN 'student' ELSE 'instructor' END AS role,
              s.study_id AS studyId, s.submitted_at AS submittedAt,
-             g.score, g.feedback, g.graded_at AS gradedAt
+             g.score, g.feedback, g.graded_at AS gradedAt, p.enrolment AS enrolmentId, w.withdrawn_at AS withdrawnAt
       FROM school_assignments a
       JOIN studio_accounts person ON person.id = a.student
       JOIN studio_accounts teacher ON teacher.id = a.instructor
       LEFT JOIN school_submissions s ON s.assignment = a.id
       LEFT JOIN school_assessments g ON g.assignment = a.id
+      LEFT JOIN school_course_assignments p ON p.assignment = a.id
+      LEFT JOIN school_withdrawals w ON w.enrolment = p.enrolment
       WHERE (? IS NULL OR a.id = ?) AND (a.student = ? OR (
-        a.instructor = ? AND EXISTS (
+        a.instructor = ? AND w.withdrawn_at IS NULL AND EXISTS (
           SELECT 1 FROM school_instructor_grants p WHERE p.instructor = a.instructor AND p.student = a.student
         )))
       ORDER BY a.rowid DESC
-    `).all(owner, id, id, owner, owner).map(row => ({
-      ...row, status: row.gradedAt ? 'graded' : row.submittedAt ? 'submitted' : 'assigned'
+    `).all(owner, id, id, owner, owner).map(({ enrolmentId, withdrawnAt, ...row }) => ({
+      ...row, ...(enrolmentId ? { enrolmentId, withdrawn: Boolean(withdrawnAt) } : {}),
+      status: row.gradedAt ? 'graded' : row.submittedAt ? 'submitted' : 'assigned'
     }));
   }
 
@@ -191,11 +201,14 @@ export class School {
       if (!lessons.some(item => item.id === lesson.id) && !this.canAuthor(instructor)) {
         throw new WorkspaceError(403, 'Lesson authoring access is required.');
       }
+      const enrolment = input.enrolmentId === undefined ? undefined : required(input.enrolmentId, 'Enrolment', 36);
+      if (enrolment) this.courses.requireAssignment(instructor, student, lesson.id, enrolment, brief);
       const { count } = this.db.prepare('SELECT count(*) AS count FROM school_assignments WHERE instructor = ?').get(instructor);
       if (count >= 250) throw new WorkspaceError(409, 'This instructor has reached the assignment limit.');
       const id = randomUUID();
       this.db.prepare('INSERT INTO school_assignments VALUES (?, ?, ?, ?, ?, ?, ?)')
         .run(id, instructor, student, lesson.id, lesson.title, brief, new Date().toISOString());
+      if (enrolment) this.courses.attachAssignment(id, enrolment);
       return this.requireAssignment(instructor, id);
     });
   }
@@ -204,6 +217,7 @@ export class School {
     return this.workspace.kernel.transaction(() => {
       const assignment = this.requireAssignment(student, id);
       if (assignment.role !== 'student') throw new WorkspaceError(403, 'Only the assigned student can submit.');
+      if (assignment.withdrawn) throw new WorkspaceError(403, 'This course enrolment has ended.');
       if (assignment.status !== 'assigned') throw new WorkspaceError(409, 'A study has already been submitted.');
       const study = this.workspace.get(student, 'submission', required(input?.studyId, 'Submitted study', 36));
       if (study.lessonId !== assignment.lessonId) throw new WorkspaceError(400, 'Choose a study for the assigned lesson.');

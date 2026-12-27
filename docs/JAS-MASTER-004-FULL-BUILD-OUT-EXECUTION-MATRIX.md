@@ -60,7 +60,15 @@ WP027 now has private lesson authoring behind a separate explicit grant, integra
 
 **Adaptive workflow continuation (WP027–WP028, WP031, WP034, WP040, WP050, WP060–WP061, WP085).** The private School author can pin an exact [research revision](../src/school.js) that retains its WP040 Recovery citation after source corrections. The School link is visible only to the author. With an explicit local education scope and separate School authoring grant, the operator can provide a lesson reference in the existing [BEEMAX rehearsal](../src/workforce.js). The coordinator sees the lesson title and ID, while the student receives only assigned instructions. The [integrated HTTP regression](../test/server.test.js) shows a Research → Education → Creative handoff, interruption, verified restore and grading, plus rejection of corrupted links. These are local human handoffs; operating department mandates, authentic provenance, production custody and live ICV permissions are still unverified. No package status or Layer 03 authorization changed.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:47a86b631795fc350c5ac592ad46cb6ac490aa7ccb843008a368584df85dc3e6 -->
+
 **Shared Preview verification (local synthetic workspace).** An instructor linked Research revision 1 while creating a lesson, assigned the lesson, opened the submitted Studio revision and graded it. The assigned student saw the instructions and score and could read their own study, but the instructor research read returned 404. An unassigned account received 404 for both. The coordinator reviewed the lesson reference without seeing the lesson instructions or research. This adds browser evidence to the existing WP027, WP028, WP031, WP034, WP040 and WP060 rehearsal evidence. The hosted, authority and independent acceptance gates remain open.
+
+**WP027 and WP028 continuation.** [Local School curriculum and enrolment](school-curriculum.md) now supports ordered lessons, explicit learning objectives, immutable curriculum revisions, private course opening and capacity, version-pinned enrolment, withdrawal and access revocation. [HTTP regression](../test/server.test.js) exercises instructor and student isolation, two students competing for the last seat, duplicate requests, persistence across restore, pinned Research and Studio revisions, assessment and access revocation. [Snapshot verification](../src/database-integrity.js) rejects course links that resolve to a record in the wrong workspace. This is evidence for the existing WP027, WP028, WP031, WP034, WP035, WP040 and WP085 responsibilities. The original 90 rows and 63 PARTIAL / 14 BLOCKED / 13 NOT VERIFIED dispositions are unchanged; approved programmes, cohorts, hosted readiness and independent acceptance are open.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 

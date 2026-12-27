@@ -38,6 +38,143 @@ async function start(path, sample = false, options = {}) {
 }
 const drawing = [{ color: '#202823', width: 8, points: [[0, 0], [500, 300]] }];
 
+test('School enrolment pins a private curriculum across revision, assessment, withdrawal and restoration', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'jas-courses-'));
+  const live = join(dir, 'live.sqlite');
+  const restored = join(dir, 'restored.sqlite');
+  let app = await start(live);
+  try {
+    const workspace = new Workspace(app.kernel);
+    const school = new School(workspace);
+    const login = async name => {
+      const response = await app.request('/api/session', { data: { key: workspace.issueKey(name) } });
+      assert.equal(response.status, 201);
+      return { id: workspace.db.prepare('SELECT id FROM studio_accounts WHERE name = ?').get(name).id,
+        cookie: response.headers.get('set-cookie').split(';')[0] };
+    };
+    const teacher = await login('Course teacher');
+    const otherTeacher = await login('Other teacher');
+    const learner = await login('First learner');
+    const alternate = await login('Alternate learner');
+    const outsider = await login('Unassigned observer');
+    school.setLessonAuthorGrant('Course teacher', true);
+    school.setLessonAuthorGrant('Other teacher', true);
+    school.setGrant('Course teacher', 'First learner', true);
+    school.setGrant('Course teacher', 'Alternate learner', true);
+    const request = (actor, path, data) => app.request(path, { cookie: actor.cookie, data });
+    const write = async (actor, path, data, status = 201) => {
+      const result = await request(actor, path, data);
+      assert.equal(result.status, status, JSON.stringify(result.body));
+      return result.body;
+    };
+    const lessonPath = '/api/school/lessons';
+    const curriculumPath = '/api/school/curricula';
+    const coursesPath = '/api/school/courses';
+    const assignmentsPath = '/api/school/assignments';
+    const source = await write(teacher, '/api/records/recovery', { title: 'Unverified original',
+      classification: 'working', attribution: 'Synthetic teacher', source: 'Synthetic source', notes: 'Restricted record' });
+    const research = await write(teacher, '/api/records/research', { title: 'Restricted notebook title',
+      classification: 'interpretation', citation: 'Synthetic notebook', notes: 'Restricted note',
+      citationSource: { id: source.id, version: 1 } });
+    const first = await write(teacher, lessonPath, { title: 'Edges', instruction: 'Draw an edge.',
+      researchSource: { id: research.id, version: 1 } });
+    const second = await write(teacher, lessonPath, { title: 'Shadows', instruction: 'Draw a shadow.' });
+    const replacement = await write(teacher, lessonPath, { title: 'Perspective', instruction: 'Draw a horizon.' });
+    const foreign = await write(otherTeacher, lessonPath, { title: 'Other teacher lesson', instruction: 'Draw a line.' });
+    const draft = { title: 'Drawing I', objective: 'Practice shapes and contrast.', lessonIds: [second.id, first.id] };
+    await write(learner, curriculumPath, draft, 403);
+    await write(teacher, curriculumPath, { ...draft, lessonIds: [first.id, foreign.id] }, 404);
+    const curriculum = await write(teacher, curriculumPath, draft);
+    assert.deepEqual(curriculum.lessons.map(row => row.id), draft.lessonIds);
+    const curriculumRoute = curriculumPath + '/' + curriculum.id;
+    const course = coursesPath + '/' + curriculum.id;
+    assert.equal((await request(otherTeacher, curriculumRoute)).status, 404);
+    assert.equal((await request(outsider, curriculumRoute + '?version=1')).status, 404);
+    assert.equal((await app.request(coursesPath)).status, 401);
+    const enrol = (actor, student, version, status) => write(actor, course + '/enrolments', { studentId: student.id, version }, status);
+    await enrol(teacher, learner, 1, 409);
+    await write(teacher, course + '/admissions', { state: 'open', version: 1, capacity: 1 }, 200);
+    await enrol(teacher, outsider, 1, 403);
+
+    // Two independent requests for the last place exercise transactional capacity and duplicate controls.
+    const race = await Promise.all([learner, alternate].map(student =>
+      request(teacher, course + '/enrolments', { studentId: student.id, version: 1 })));
+    assert.deepEqual(race.map(({ status }) => status).sort(), [201, 409]);
+    const winner = race.findIndex(({ status }) => status === 201);
+    const admitted = [learner, alternate][winner];
+    const waitlisted = [alternate, learner][winner];
+    const { id: enrolmentId } = race[winner].body;
+    await enrol(teacher, admitted, 1, 409);
+    assert.deepEqual((await request(waitlisted, coursesPath)).body.learning, []);
+    const enrolled = (await request(admitted, coursesPath)).body.learning[0];
+    assert.deepEqual(enrolled.lessons.map(row => row.id), draft.lessonIds);
+    assert.match(enrolled.lessons[1].instruction, /Draw an edge/);
+    assert.ok(!JSON.stringify(enrolled).includes(research.id));
+    assert.equal((await request(admitted, '/api/records/research/' + research.id)).status, 404);
+    assert.equal((await request(admitted, '/api/records/recovery/' + source.id)).status, 404);
+
+    const revision = { ...draft, baseVersion: 1, lessonIds: [replacement.id] };
+    assert.equal((await write(teacher, curriculumRoute, revision, 200)).version, 2);
+    await write(teacher, curriculumRoute, revision, 409);
+    await write(teacher, course + '/admissions', { state: 'open', version: 1, capacity: 2 }, 409);
+    await write(teacher, course + '/admissions', { state: 'open', version: 2, capacity: 2 }, 200);
+    await enrol(teacher, waitlisted, 1, 409);
+    await enrol(teacher, waitlisted, 2, 201);
+    assert.deepEqual((await request(teacher, curriculumRoute + '?version=1')).body, curriculum);
+    assert.equal((await request(waitlisted, coursesPath)).body.learning[0].version, 2);
+    const overview = (await request(teacher, coursesPath)).body.teaching[0];
+    assert.equal(overview.activeCount, 2);
+    assert.deepEqual(overview.enrolments.find(row => row.studentId === admitted.id).lessons.map(row => row.id), draft.lessonIds);
+    const exercise = { studentId: admitted.id, enrolmentId, lessonId: first.id, brief: 'Practice a sharp edge.' };
+    await write(teacher, assignmentsPath, { ...exercise, lessonId: replacement.id }, 404);
+    await write(teacher, assignmentsPath, { ...exercise, studentId: waitlisted.id }, 404);
+    const assignment = await write(teacher, assignmentsPath, exercise);
+    await write(teacher, assignmentsPath, exercise, 409);
+    const art = await write(admitted, '/api/records/artwork', { title: 'Edge study', strokes: drawing });
+    const study = await write(admitted, '/api/records/submission', {
+      artworkId: art.id, artworkVersion: 1, lessonId: first.id, reflection: 'An edge study.'
+    });
+    await write(admitted, '/api/records/artwork/' + art.id, { title: 'Later edit', strokes: [], baseVersion: 1 }, 200);
+    const assignmentRoute = assignmentsPath + '/' + assignment.id;
+    await write(admitted, assignmentRoute + '/submit', { studyId: study.id });
+
+    await write(teacher, course + '/admissions', { state: 'closed', version: 2 }, 200);
+    await enrol(teacher, waitlisted, 2, 409);
+    snapshot(live, restored);
+    verifySnapshot(restored);
+    await app.stop();
+    app = await start(restored);
+    assert.equal((await request(teacher, assignmentRoute + '/study')).body.version, 1);
+    assert.equal((await request(outsider, assignmentRoute + '/study')).status, 404);
+    assert.equal((await request(admitted, coursesPath)).body.learning[0].version, 1);
+    await write(teacher, assignmentRoute + '/grade', { score: 92, feedback: 'The edge reads clearly.' });
+    assert.deepEqual((await request(admitted, coursesPath)).body.learning[0].assessedLessonIds, [first.id]);
+    const pending = await write(teacher, assignmentsPath, { ...exercise, brief: 'Try another edge.' });
+    const withdrawal = '/api/school/enrolments/' + enrolmentId + '/withdraw';
+    await write(outsider, withdrawal, { reason: 'Unauthorized change' }, 404);
+    await write(admitted, withdrawal, { reason: 'Leaving the course' }, 200);
+    await write(admitted, withdrawal, { reason: 'Duplicate withdrawal' }, 409);
+    assert.equal((await request(teacher, assignmentRoute + '/study')).status, 404);
+    assert.equal((await request(admitted, '/api/lessons')).body.some(lesson => lesson.id === first.id), false);
+    assert.equal((await request(admitted, coursesPath)).body.learning[0].lessons, undefined);
+    assert.equal((await request(admitted, assignmentsPath)).body.assignments.find(row => row.id === assignment.id).score, 92);
+    await write(admitted, assignmentsPath + '/' + pending.id + '/submit', { studyId: study.id }, 403);
+    const final = join(dir, 'final.sqlite');
+    snapshot(restored, final);
+    const damaged = new DatabaseSync(final);
+    try {
+      damaged.exec('DROP TRIGGER school_curriculum_lessons_no_update');
+      damaged.prepare('UPDATE school_curriculum_lessons SET lesson = ? WHERE curriculum = ? AND version = 2')
+        .run(foreign.id, curriculum.id);
+      assert.deepEqual(damaged.prepare('PRAGMA foreign_key_check').all(), []);
+    } finally { damaged.close(); }
+    assert.throws(() => verifySnapshot(final), /School curriculum or enrolment link check failed/);
+  } finally {
+    await app.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('private web workflow survives restart and keeps pinned artwork revisions', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'jas-web-'));
   const path = join(dir, 'app.sqlite');

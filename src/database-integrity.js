@@ -49,6 +49,30 @@ function verifyLessonResearch(db) {
   if (mismatch) throw new Error('Snapshot lesson research link check failed.');
 }
 
+function verifyCourseLinks(db) {
+  const invalid = db.prepare(`SELECT 1 FROM school_curriculum_lessons p
+      JOIN school_curricula c ON c.id = p.curriculum JOIN school_lessons l ON l.id = p.lesson
+      WHERE c.instructor <> l.instructor
+    UNION ALL SELECT 1 FROM school_curriculum_revisions r
+      LEFT JOIN school_curriculum_lessons p ON p.curriculum = r.curriculum AND p.version = r.version
+      GROUP BY r.curriculum, r.version HAVING count(p.position) = 0 OR count(p.position) <> max(p.position)
+    UNION ALL SELECT 1 FROM school_curricula c LEFT JOIN school_curriculum_revisions r ON r.curriculum = c.id
+      GROUP BY c.id HAVING count(r.version) = 0 OR count(r.version) <> max(r.version)
+    UNION ALL SELECT 1 FROM school_course_assignments p JOIN school_enrolments e ON e.id = p.enrolment
+      JOIN school_curricula c ON c.id = e.curriculum JOIN school_assignments a ON a.id = p.assignment
+      WHERE a.instructor <> c.instructor OR a.student <> e.student OR NOT EXISTS (
+        SELECT 1 FROM school_curriculum_lessons l WHERE l.curriculum = e.curriculum AND l.version = e.version AND l.lesson = a.lesson
+      )
+    UNION ALL SELECT 1 FROM school_enrolments e JOIN school_curricula c ON c.id = e.curriculum
+      LEFT JOIN school_withdrawals w ON w.enrolment = e.id
+      WHERE e.student = c.instructor OR (w.actor <> e.student AND w.actor <> c.instructor) OR NOT EXISTS (
+        SELECT 1 FROM school_course_events s WHERE s.curriculum = e.curriculum AND s.version = e.version AND s.state = 'open'
+      )
+    UNION ALL SELECT 1 FROM school_active_enrolments GROUP BY curriculum, student HAVING count(*) > 1
+    LIMIT 1`).get();
+  if (invalid) throw new Error('Snapshot School curriculum or enrolment link check failed.');
+}
+
 function verifyRehearsalLessonEvidence(db, hasLessons) {
   const find = hasLessons && db.prepare('SELECT title FROM school_lessons WHERE instructor = ? AND id = ?');
   const events = db.prepare(`SELECT e.actor, e.details, a.assignee, p.proposal FROM rehearsal_events e
@@ -158,6 +182,15 @@ export function verifyDatabase(db, { requireWorkspace = false, thorough = false 
   if (table.get('school_lesson_research')) {
     if (!hasLessons) throw new Error('Snapshot lesson research link check failed.');
     verifyLessonResearch(db);
+  }
+  const courseTables = ['school_curricula', 'school_curriculum_revisions', 'school_curriculum_lessons',
+    'school_course_events', 'school_enrolments', 'school_withdrawals', 'school_course_assignments'];
+  if (courseTables.some(name => table.get(name))) {
+    const view = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'view' AND name = 'school_active_enrolments'").get();
+    if (!hasLessons || !table.get('school_assignments') || !view || !courseTables.every(name => table.get(name))) {
+      throw new Error('Snapshot School curriculum schema is incomplete.');
+    }
+    verifyCourseLinks(db);
   }
   if (table.get('rehearsal_events')) verifyRehearsalLessonEvidence(db, hasLessons);
   if (requireWorkspace) {
