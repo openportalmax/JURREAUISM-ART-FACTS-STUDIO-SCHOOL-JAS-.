@@ -12,6 +12,9 @@ const kinds = new Set(['artwork', 'research', 'submission', 'exhibition', 'archi
 const recordLimit = 250;
 const revisableKinds = new Set(['artwork', 'research', 'archive', 'rights-evidence', 'source-gap', 'recovery', 'org-source', 'publication', 'art-review', 'qualification-draft']);
 const archivedKinds = new Set(['artwork', 'research', 'exhibition']);
+export const qualificationEvidenceKinds = Object.freeze(['artwork', 'research', 'submission', 'exhibition', 'archive', 'rights-evidence', 'recovery', 'org-source', 'publication', 'art-review']);
+export const qualificationTargetPattern = /^(?:M(?:18|19|20|21)(?:\.\d{2})?|WP(?:00[1-9]|010)|G(?:00[1-9]|01[01]))$/;
+const qualificationEvidenceSet = new Set(qualificationEvidenceKinds);
 export const orgRecordIds = Object.freeze(Array.from({ length: 10 }, (_, index) =>
   `JAS-ORG-${String(index + 1).padStart(3, '0')}`));
 export const publicationFormats = Object.freeze({
@@ -174,7 +177,7 @@ export class Workspace {
       ...(kind === 'recovery' ? { original: this.originalMetadata(owner, id) } : {}) };
   }
 
-  save(owner, kind, input, id) {
+  save(owner, kind, input, id, { lessonLookup } = {}) {
     if (!kinds.has(kind) || !input || typeof input !== 'object' || Array.isArray(input)) invalid('Invalid record.');
     return this.kernel.transaction(() => {
       const { total } = this.db.prepare('SELECT count(*) AS total FROM studio_records WHERE owner = ?').get(owner);
@@ -207,6 +210,12 @@ export class Workspace {
         if (!['source-claim', 'interpretation', 'original-theory'].includes(input.classification)) invalid('Choose a research classification.');
         payload = { classification: input.classification, citation: field(input.citation, 'Citation or origin', 400),
           notes: field(input.notes, 'Notes', 4000), verification: 'unverified' };
+        const ref = input.citationSource === undefined ? current?.citationSource : input.citationSource;
+        if (ref !== undefined && ref !== null) {
+          if (typeof ref !== 'object' || Array.isArray(ref)) invalid('Choose a recovery record revision.');
+          const source = this.get(owner, 'recovery', field(ref.id, 'Recovery record', 36), version(ref.version));
+          payload.citationSource = { id: source.id, version: source.version, title: source.title };
+        }
       } else if (kind === 'archive') {
         const artifactKind = current?.artifactKind ?? input.artifactKind;
         if (!archivedKinds.has(artifactKind)) invalid('Choose a saved artifact.');
@@ -268,13 +277,12 @@ export class Workspace {
           'proposedReviewer', 'competence', 'conflicts', 'findings', 'correctiveActions', 'reassessment', 'evidence']);
         if (Object.keys(input).some(key => !allowed.has(key))) invalid('Qualification drafts cannot record decisions or approvals.');
         const target = current?.target ?? input.target;
-        if (typeof target !== 'string' || !/^(?:M(?:18|19|20|21)(?:\.\d{2})?|WP(?:00[1-9]|010)|G(?:00[1-9]|01[01]))$/.test(target)
+        if (typeof target !== 'string' || !qualificationTargetPattern.test(target)
             || current && input.target !== undefined && input.target !== target) invalid('Choose a valid qualification target.');
         if (!Array.isArray(input.evidence) || input.evidence.length > 12) invalid('Use at most 12 evidence references.');
-        const allowedEvidence = new Set(['artwork', 'research', 'submission', 'exhibition', 'archive', 'rights-evidence', 'recovery', 'org-source', 'publication', 'art-review']);
         const seen = new Set();
         const evidence = input.evidence.map(ref => {
-          if (!ref || typeof ref !== 'object' || Array.isArray(ref) || !allowedEvidence.has(ref.kind)) invalid('Choose a valid evidence record.');
+          if (!ref || typeof ref !== 'object' || Array.isArray(ref) || !qualificationEvidenceSet.has(ref.kind)) invalid('Choose a valid evidence record.');
           const saved = this.get(owner, ref.kind, field(ref.id, 'Evidence ID', 36), version(ref.version));
           const key = `${ref.kind}:${saved.id}:${saved.version}`;
           if (seen.has(key)) invalid('Each evidence revision can be linked once.');
@@ -343,8 +351,8 @@ export class Workspace {
         const art = this.get(owner, 'artwork', field(input.artworkId, 'Artwork', 36), version(input.artworkVersion));
         payload = { artworkId: art.id, artworkVersion: art.version, artworkTitle: art.title };
         if (kind === 'submission') {
-          const lesson = lessons.find(item => item.id === input.lessonId);
-          if (!lesson) invalid('Unknown lesson.');
+          const lesson = lessons.find(item => item.id === input.lessonId) ?? lessonLookup?.(owner, input.lessonId);
+          if (!lesson || lesson.id !== input.lessonId) invalid('Unknown lesson.');
           title = lesson.title;
           payload = { ...payload, lessonId: lesson.id, reflection: field(input.reflection, 'Reflection', 2000), status: 'submitted' };
         } else {

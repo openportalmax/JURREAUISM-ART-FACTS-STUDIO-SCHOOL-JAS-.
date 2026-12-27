@@ -8,7 +8,9 @@ import { createJasServer } from '../src/server.js';
 import { Kernel } from '../src/kernel.js';
 import { Workspace } from '../src/workspace.js';
 import { Commerce } from '../src/commerce.js';
+import { School } from '../src/school.js';
 import { snapshot } from '../src/snapshot.js';
+import { verifySnapshot } from '../src/verify-snapshot.js';
 
 const route = '/api/commerce';
 const keys = ['Maker', 'Reviewer', 'Operations', 'Visitor', 'Other'];
@@ -114,7 +116,7 @@ test('catalogue drafts use pinned archive evidence and require current independe
 test('order integrity, decline, inventory, fulfillment and refunds reconcile after snapshot recovery', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'jas-commerce-'));
   const f = await fixture(t, { path: join(dir, 'local.sqlite'), restore: dir });
-  const { request, visitor, other, operations } = f;
+  const { request, visitor, other, operations, workspace } = f;
   const product = await offer(f);
   assert.equal((await product.review()).status, 201);
   const profile = { name: 'Synthetic customer', email: 'customer@example.test', updates: false };
@@ -168,15 +170,78 @@ test('order integrity, decline, inventory, fulfillment and refunds reconcile aft
   assert.equal((await change(operations, stockRace[paidIndex].body.id, 'refund')).body.status, 'refunded');
   assert.equal((await request(route, visitor)).body.catalogue[0].available, 1); // A pre-fulfillment refund returns stock.
   const final = (await request(route + '/operations', operations)).body.report;
+
+  // Keep School, archival source and sandbox commerce in the same recovery copy.
+  const school = new School(workspace);
+  const member = name => {
+    const session = workspace.login(workspace.issueKey(name));
+    return { key: session.key, id: workspace.account(session.key).id };
+  };
+  const teacher = member('Recovery instructor');
+  const student = member('Recovery student');
+  school.setGrant('Recovery instructor', 'Recovery student', true);
+  const assignment = school.assign(teacher.id, { studentId: student.id, lessonId: 'value-study', brief: 'Synthetic recovery study.' });
+  const art = workspace.save(student.id, 'artwork', { title: 'Recovery study', strokes: [] });
+  const study = workspace.save(student.id, 'submission', { artworkId: art.id, artworkVersion: 1,
+    lessonId: 'value-study', reflection: 'Synthetic study.' });
+  school.submit(student.id, assignment.id, { studyId: study.id });
+  school.grade(teacher.id, assignment.id, { score: 80, feedback: 'Synthetic assessment.' });
+  const archive = workspace.save(student.id, 'archive', { artifactKind: 'artwork', artifactId: art.id, artifactVersion: 1,
+    classification: 'working', source: 'Synthetic source', attribution: 'Unverified' });
+  workspace.save(student.id, 'artwork', { title: 'Later study', strokes: [], baseVersion: 1 }, art.id);
+  workspace.save(student.id, 'archive', { classification: 'working', source: 'Corrected note',
+    attribution: 'Unverified', baseVersion: 1 }, archive.id);
+  const source = workspace.save(student.id, 'recovery', { title: 'Synthetic source', classification: 'located',
+    attribution: 'Unverified', source: 'Test fixture', notes: 'Not an authentic institutional source.' });
+  const original = Buffer.from('Synthetic recovery source bytes');
+  workspace.storeOriginal(student.id, source.id, 'fixture.txt', original);
+  const held = f.kernel.registerInput({ source: 'Synthetic instructor', type: 'education',
+    original: 'Private recovery drill', restrictions: 'No dispatch' }, teacher.id);
+  f.kernel.prepareDecision(held.id);
+  f.kernel.proposeWork(held.id, { responsible: 'ICV-EDUCATION', deliverable: 'Synthetic study',
+    acceptance: 'Private review', evidence: 'Local revision', boundaries: 'No dispatch' });
   const backup = join(dir, 'copy.sqlite');
   snapshot(join(dir, 'local.sqlite'), backup);
+  verifySnapshot(backup);
   const recovered = new Kernel(backup);
+  let recoveredServer;
   try {
     assert.deepEqual(new Commerce(new Workspace(recovered)).report(operations.id), final);
+    recoveredServer = createJasServer({ kernel: recovered, commerceSandbox: true }).listen(0, '127.0.0.1');
+    await once(recoveredServer, 'listening');
+    const url = `http://127.0.0.1:${recoveredServer.address().port}`;
+    const get = (path, member) => fetch(url + path, { headers: { Cookie: `jas_session=${member.key}` } });
+    const post = (path, member) => fetch(url + path, { method: 'POST',
+      headers: { Cookie: `jas_session=${member.key}`, 'Content-Type': 'application/json' }, body: '{}' });
+    assert.deepEqual(await (await fetch(url + '/healthz')).json(), { status: 'ready' });
+    assert.equal((await get('/api/records/artwork/' + art.id, teacher)).status, 404);
+    const restoredStudy = await (await get(`/api/school/assignments/${assignment.id}/study`, teacher)).json();
+    assert.equal(restoredStudy.version, 1);
+    assert.equal(restoredStudy.title, 'Recovery study');
+    const restoredArchive = await (await get(`/api/records/archive/${archive.id}?version=2`, student)).json();
+    assert.equal(restoredArchive.artifactId, art.id);
+    assert.equal(restoredArchive.artifactVersion, 1);
+    const restoredOriginal = await get(`/api/recovery/${source.id}/original`, student);
+    assert.equal(restoredOriginal.status, 200);
+    assert.deepEqual(Buffer.from(await restoredOriginal.arrayBuffer()), original);
+    const restoredReport = await (await get(route + '/operations', operations)).json();
+    assert.deepEqual(restoredReport.report, final);
+    new School(new Workspace(recovered)).setGrant('Recovery instructor', 'Recovery student', false);
+    assert.equal((await get(`/api/school/assignments/${assignment.id}/study`, teacher)).status, 404);
+    assert.equal((await get(`/api/school/assignments/${assignment.id}/study`, student)).status, 200);
+    assert.equal((await get('/api/records/archive/' + archive.id, other)).status, 404);
+    assert.equal((await post('/api/commerce/pay-live', visitor)).status, 404);
+    assert.equal((await post(`/api/requests/${held.id}/dispatch`, teacher)).status, 404);
     assert.throws(() => recovered.db.exec('UPDATE commerce_ledger SET amount = 1'), /immutable/);
     assert.throws(() => recovered.db.exec('DELETE FROM commerce_audit'), /immutable/);
     assert.equal(recovered.db.prepare("SELECT count(*) AS count FROM commerce_audit WHERE action = 'order.refunded'").get().count, 2);
-  } finally { recovered.close(); }
+  } finally {
+    if (recoveredServer) {
+      recoveredServer.close();
+      await once(recoveredServer, 'close');
+    }
+    recovered.close();
+  }
 });
 
 test('holding an approved price invalidates an unpaid quote, and the sandbox is explicitly enabled', async t => {

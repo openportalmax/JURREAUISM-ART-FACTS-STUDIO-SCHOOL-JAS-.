@@ -120,7 +120,7 @@ async function refreshArtwork() {
 
 async function refreshSubmissions() {
   const entries = submissions = await api(recordPath('submission'));
-  el('progress').textContent = `${new Set(entries.map(entry => entry.lessonId)).size} of ${lessons.length} sample lessons submitted.`;
+  el('progress').textContent = `${new Set(entries.map(entry => entry.lessonId)).size} lessons with studies submitted.`;
   list('submission-list', entries, entry => {
     const item = node('li', '');
     item.append(node('strong', entry.title), node('p', `${entry.artworkTitle} · v${entry.artworkVersion}`), node('p', entry.reflection));
@@ -129,6 +129,22 @@ async function refreshSubmissions() {
 }
 
 const schoolPath = '/api/school/assignments';
+
+async function refreshLessons() {
+  const [available, authored] = await Promise.all([api('/api/lessons'), api('/api/school/lessons')]);
+  lessons = available;
+  options(el('lesson'), lessons.map(item => ({ value: item.id, label: item.title })), 'Choose a lesson');
+  options(el('assign-form').elements.lessonId, lessons.filter(item => item.assignable !== false)
+    .map(item => ({ value: item.id, label: item.title })), 'Choose a lesson');
+  show('lesson-authoring', authored.mayAuthor || authored.lessons.length > 0);
+  show('lesson-create-form', authored.mayAuthor);
+  list('authored-lesson-list', authored.lessons, lesson => {
+    const item = node('li', '');
+    item.append(node('strong', lesson.title), node('p', lesson.instruction));
+    return item;
+  }, 'No private lessons yet.');
+  paintLesson();
+}
 
 async function showStudy(id) {
   const study = await api(`${schoolPath}/${id}/study`);
@@ -179,6 +195,7 @@ function attachStudyForm(entry, eligible) {
 }
 
 async function refreshAssignments(focusId) {
+  await refreshLessons();
   const { assignments, roster } = await api(schoolPath);
   const form = el('assign-form');
   options(form.elements.studentId, roster.map(student => ({ value: student.id, label: student.name })), 'Choose a student');
@@ -228,9 +245,31 @@ async function refreshResearch() {
 
 const noteForm = el('research-form');
 let editingNote;
+const citationKey = ref => ref ? ref.id + ':' + ref.version : '';
+const citationLabel = ref => ref.title + ' · v' + ref.version;
+function updateCitationSources() {
+  const select = noteForm.elements.citationSource;
+  const entries = recoveryEntries.map(ref => ({ value: citationKey(ref), label: citationLabel(ref) }));
+  // Retain a selected earlier revision across corrections to the recovery record.
+  if (select.value && !entries.some(entry => entry.value === select.value)) {
+    entries.push({ value: select.value, label: select.selectedOptions[0].text });
+  }
+  const ref = editingNote?.citationSource;
+  if (ref && !entries.some(entry => entry.value === citationKey(ref))) {
+    entries.push({ value: citationKey(ref), label: citationLabel(ref) });
+  }
+  options(select, entries, 'No recovery record linked');
+}
+
+function appendCitationSource(container, entry) {
+  if (entry.citationSource) container.append(node('p', 'Recovery reference: ' + citationLabel(entry.citationSource)));
+}
+
 function editNote(entry) {
   noteForm.reset();
   editingNote = entry;
+  updateCitationSources();
+  noteForm.elements.citationSource.value = citationKey(entry?.citationSource);
   if (entry) {
     for (const key of ['title', 'classification', 'citation', 'notes']) noteForm.elements[key].value = entry[key];
   }
@@ -241,7 +280,10 @@ function editNote(entry) {
 el('cancel-note').addEventListener('click', run(() => editNote()));
 noteForm.addEventListener('submit', run(async () => {
   const path = recordPath('research') + (editingNote ? '/' + editingNote.id : '');
-  const saved = await api(path, { ...fields(noteForm), baseVersion: editingNote?.version });
+  const input = fields(noteForm);
+  const [id, revision] = input.citationSource.split(':');
+  const citationSource = id ? { id, version: Number(revision) } : null;
+  const saved = await api(path, { ...input, citationSource, baseVersion: editingNote?.version });
   editNote();
   el('note-search').value = '';
   await refreshResearch();
@@ -251,11 +293,13 @@ el('note-search').addEventListener('input', showNotes);
 function showNotes() {
   const query = el('note-search').value.trim().toLowerCase();
   const matches = researchRecords.filter(note =>
-    [note.title, note.citation, note.notes, classifications[note.classification]].some(value => value.toLowerCase().includes(query)));
+    [note.title, note.citation, note.notes, classifications[note.classification], note.citationSource?.title]
+      .some(value => value?.toLowerCase().includes(query)));
   list('research-list', matches, entry => {
     const item = node('li', '');
     item.append(node('strong', entry.title), node('p', `${classifications[entry.classification]} · Unverified`),
       node('p', entry.citation), node('p', entry.notes));
+    appendCitationSource(item, entry);
     item.append(button('Revise ' + entry.title + ' · v' + entry.version, () => {
       if (noteForm.elements.title.value || noteForm.elements.notes.value || noteForm.elements.citation.value) {
         if (!window.confirm('Replace the current research draft?')) return;
@@ -269,6 +313,7 @@ function showNotes() {
         const note = await api(recordPath('research') + '/' + entry.id + '?version=' + previous);
         history.append(node('strong', note.title + ' · v' + previous),
           node('p', classifications[note.classification] + ' · Unverified'), node('p', note.citation), node('p', note.notes));
+        appendCitationSource(history, note);
         if (--previous === 0) older.hidden = true;
         notify('Showing revision ' + note.version + ' of ' + note.title);
       });
@@ -362,6 +407,7 @@ function recoveryDownload(id) {
 
 async function refreshRecovery() {
   recoveryEntries = await api(recordPath('recovery'));
+  updateCitationSources();
   institution.updateTargets();
   updateRightsTargets();
   options(el('original-form').elements.record, recoveryEntries.filter(entry => !entry.original)
@@ -448,6 +494,7 @@ function displayCollection() {
       if (entry.artifactKind === 'research') {
         preview.append(node('p', classifications[saved.classification] + ' · Unverified'),
           node('p', saved.citation), node('p', saved.notes));
+        appendCitationSource(preview, saved);
       } else {
         const artwork = entry.artifactKind === 'artwork' ? saved :
           await api(recordPath('artwork') + '/' + saved.artworkId + '?version=' + saved.artworkVersion);
@@ -626,11 +673,21 @@ async function refreshRequests() {
   }, 'No requests registered yet.');
 }
 
+function syncSupportingICVs() {
+  const form = el('work-form');
+  for (const option of form.elements.supporting.options) {
+    option.disabled = option.value === form.elements.responsible.value;
+    if (option.disabled) option.selected = false;
+  }
+}
+el('work-form').elements.responsible.addEventListener('change', syncSupportingICVs);
+
 async function viewRequest(id) {
   const record = await api(`/api/requests/${id}`);
   currentRequest = id;
   const form = el('work-form');
   form.reset();
+  syncSupportingICVs();
   const prior = record.events.filter(event => event.kind === 'work.proposed').map(event => event.payload);
   form.elements.dependencies.replaceChildren(...prior.map(entry => new Option(entry.deliverable, entry.id)));
   const decision = record.events.findLast(event => event.kind === 'decision.proposed')?.payload;
@@ -646,6 +703,17 @@ async function viewRequest(id) {
     const proposals = node('ul', '');
     for (const entry of prior) {
       const proposal = node('li', `${entry.deliverable} · ${entry.responsible} · Held for review. ${entry.dependencies.length} prerequisites.`);
+      const detail = node('details', '');
+      detail.append(node('summary', 'Review proposal details'));
+      const supporting = Array.isArray(entry.supporting) ? entry.supporting : [];
+      const dependencies = entry.dependencies.map(dependency => prior.find(item => item.id === dependency)?.deliverable ?? dependency);
+      detail.append(node('p', `Supporting ICVs: ${supporting.length ? supporting.join(', ') : 'None'}`),
+        node('p', `Prerequisites: ${dependencies.length ? dependencies.join('; ') : 'None'}`),
+        node('p', `Acceptance criteria: ${entry.acceptance}`),
+        node('p', `Evidence required: ${entry.evidence}`),
+        node('p', `Authorization boundaries: ${entry.boundaries}`),
+        node('p', 'Authority: unverified.'));
+      proposal.append(detail);
       workforce.proposalControls(proposal, entry);
       proposals.append(proposal);
     }
@@ -753,6 +821,13 @@ el('refresh-assignments').addEventListener('click', run(async () => {
   await refreshAssignments();
   notify('Assignments refreshed.');
 }));
+el('lesson-create-form').addEventListener('submit', run(async () => {
+  const form = el('lesson-create-form');
+  await api('/api/school/lessons', fields(form));
+  form.reset();
+  await refreshLessons();
+  notify('Private lesson saved.');
+}));
 el('assign-form').addEventListener('submit', run(async () => {
   const form = el('assign-form');
   const assignment = await api(schoolPath, fields(form));
@@ -845,7 +920,7 @@ el('gap-form').addEventListener('submit', run(async () => {
 }));
 el('work-form').addEventListener('submit', run(async () => {
   const data = new FormData(el('work-form'));
-  const input = { ...Object.fromEntries(data), dependencies: data.getAll('dependencies') };
+  const input = { ...Object.fromEntries(data), supporting: data.getAll('supporting'), dependencies: data.getAll('dependencies') };
   await api(`/api/requests/${currentRequest}/work`, input);
   await viewRequest(currentRequest);
   notify('Work proposal recorded and held for review.');
@@ -868,8 +943,7 @@ run(async () => {
   }
   el('identity').textContent = state.account.name;
   for (const id of ['identity', 'section-navigation', 'workspace', 'logout']) show(id, true);
-  const [lessonRecords, plan, exhibition] = await Promise.all([api('/api/lessons'), api('/api/programme'), api('/api/exhibition-001')]);
-  lessons = lessonRecords;
+  const [plan, exhibition] = await Promise.all([api('/api/programme'), api('/api/exhibition-001')]);
   programme = plan;
   exhibitionTour = setupExhibition({
     rooms: exhibition.rooms,
@@ -882,9 +956,9 @@ run(async () => {
     Object.entries(programme.gapClasses).map(([value, label]) => ({ value, label: `${value} — ${label}` })), 'Choose a classification');
   options(el('work-form').elements.responsible,
     programme.icvs.map(icv => ({ value: icv, label: icv })), 'Choose a lead ICV');
+  el('work-form').elements.supporting.replaceChildren(...programme.icvs.map(icv => new Option(icv, icv)));
+  syncSupportingICVs();
   renderProgramme();
-  options(el('lesson'), lessons.map(item => ({ value: item.id, label: item.title })), 'Choose a lesson');
-  options(el('assign-form').elements.lessonId, lessons.map(item => ({ value: item.id, label: item.title })), 'Choose a lesson');
   await Promise.all([refreshArtwork(), refreshSubmissions(), refreshResearch(), refreshExhibitions(), refreshRequests(), refreshArchive(), refreshGaps(), refreshRecovery()]);
   options(el('rights-form').elements.rightsPosition, Object.entries(programme.rightsPositions)
     .map(([value, label]) => ({ value, label })), 'Choose a reported rights position');

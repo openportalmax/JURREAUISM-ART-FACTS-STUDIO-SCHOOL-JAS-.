@@ -1,15 +1,18 @@
 import { sourceIntegrityValid } from './source-integrity.js';
+import { lessons, qualificationEvidenceKinds, qualificationTargetPattern } from './workspace.js';
 
 function verifyRevisionLinks(db) {
-  const find = db.prepare('SELECT 1 FROM studio_records WHERE owner = ? AND kind = ? AND id = ? AND version = ?');
+  const find = db.prepare('SELECT title FROM studio_records WHERE owner = ? AND kind = ? AND id = ? AND version = ?');
   const kinds = new Set(['artwork', 'research', 'exhibition']);
   const invalid = () => { throw new Error('Snapshot revision link check failed.'); };
   const check = (owner, kind, id, version) => {
-    if (!kinds.has(kind) || typeof id !== 'string' || !id || !Number.isSafeInteger(version) || version < 1
-        || !find.get(owner, kind, id, version)) invalid();
+    if (typeof id !== 'string' || !id || !Number.isSafeInteger(version) || version < 1) invalid();
+    const record = find.get(owner, kind, id, version);
+    if (!record) invalid();
+    return record;
   };
   const records = db.prepare(`SELECT owner, kind, payload FROM studio_records
-    WHERE kind IN ('artwork', 'submission', 'exhibition', 'art-review', 'archive')`);
+    WHERE kind IN ('artwork', 'submission', 'exhibition', 'art-review', 'archive', 'research')`);
   for (const { owner, kind, payload } of records.iterate()) {
     let data;
     try { data = JSON.parse(payload); } catch { invalid(); }
@@ -20,7 +23,100 @@ function verifyRevisionLinks(db) {
     } else if (kind === 'submission' || kind === 'exhibition' || kind === 'art-review') {
       check(owner, 'artwork', data.artworkId, data.artworkVersion);
     } else if (kind === 'archive') {
+      if (!kinds.has(data.artifactKind)) invalid();
       check(owner, data.artifactKind, data.artifactId, data.artifactVersion);
+    } else if (kind === 'research' && data.citationSource !== undefined) {
+      const ref = data.citationSource;
+      if (!ref || typeof ref !== 'object' || Array.isArray(ref)
+          || check(owner, 'recovery', ref.id, ref.version).title !== ref.title) invalid();
+    }
+  }
+}
+
+function verifyAssignedLessons(db, hasLessons) {
+  const find = hasLessons && db.prepare('SELECT 1 FROM school_lessons WHERE id = ? AND instructor = ?');
+  for (const assignment of db.prepare('SELECT instructor, lesson FROM school_assignments').iterate()) {
+    if (!lessons.some(item => item.id === assignment.lesson)
+        && (!find || !find.get(assignment.lesson, assignment.instructor))) {
+      throw new Error('Snapshot lesson link check failed.');
+    }
+  }
+}
+
+function verifySchoolSubmissions(db) {
+  const findStudy = db.prepare(`SELECT payload FROM studio_records
+    WHERE owner = ? AND kind = 'submission' AND id = ? ORDER BY version DESC LIMIT 1`);
+  const submissions = db.prepare(`SELECT a.student, a.lesson, s.study_id FROM school_submissions s
+    JOIN school_assignments a ON a.id = s.assignment`);
+  for (const { student, lesson, study_id: studyId } of submissions.iterate()) {
+    const study = findStudy.get(student, studyId);
+    // JSON validity is checked by verifyRevisionLinks before this function is called.
+    if (!study || JSON.parse(study.payload).lessonId !== lesson) {
+      throw new Error('Snapshot School submission link check failed.');
+    }
+  }
+}
+
+function verifyRightsEvidence(db) {
+  const findRecord = db.prepare('SELECT payload FROM studio_records WHERE owner = ? AND kind = ? AND id = ? AND version = ?');
+  const findOriginal = db.prepare('SELECT file_name, byte_length, sha256 FROM recovery_originals WHERE owner = ? AND record_id = ?');
+  const records = db.prepare("SELECT owner, id, payload FROM studio_records WHERE kind = 'rights-evidence' ORDER BY owner, id, version");
+  const invalid = () => { throw new Error('Snapshot rights evidence link check failed.'); };
+  let previousKey, previousArchive;
+  for (const { owner, id, payload } of records.iterate()) {
+    let data, archive;
+    try { data = JSON.parse(payload); } catch { invalid(); }
+    if (!data || typeof data !== 'object' || Array.isArray(data)
+        || typeof data.archiveId !== 'string' || !data.archiveId
+        || !Number.isSafeInteger(data.archiveVersion) || data.archiveVersion < 1
+        || typeof data.recoveryId !== 'string' || !data.recoveryId
+        || !Number.isSafeInteger(data.recoveryVersion) || data.recoveryVersion < 1) invalid();
+    const archiveRow = findRecord.get(owner, 'archive', data.archiveId, data.archiveVersion);
+    if (!archiveRow || !findRecord.get(owner, 'recovery', data.recoveryId, data.recoveryVersion)) invalid();
+    try { archive = JSON.parse(archiveRow.payload); } catch { invalid(); }
+    const original = findOriginal.get(owner, data.recoveryId);
+    if (!archive || archive.artifactKind !== 'artwork' || archive.artifactId !== data.artifactId
+        || archive.artifactVersion !== data.artifactVersion || !original
+        || original.file_name !== data.fileName || original.byte_length !== data.byteLength
+        || original.sha256 !== data.sha256) invalid();
+    const key = JSON.stringify([owner, id]);
+    if (key === previousKey && (previousArchive.id !== data.archiveId || previousArchive.version !== data.archiveVersion)) invalid();
+    previousKey = key;
+    previousArchive = { id: data.archiveId, version: data.archiveVersion };
+  }
+}
+
+function verifyQualificationDrafts(db) {
+  const kinds = new Set(qualificationEvidenceKinds);
+  const findRecord = db.prepare('SELECT 1 FROM studio_records WHERE owner = ? AND kind = ? AND id = ? AND version = ?');
+  const findOriginal = db.prepare('SELECT sha256 FROM recovery_originals WHERE owner = ? AND record_id = ?');
+  const records = db.prepare("SELECT owner, id, payload FROM studio_records WHERE kind = 'qualification-draft' ORDER BY owner, id, version");
+  const invalid = () => { throw new Error('Snapshot qualification evidence check failed.'); };
+  let previousKey, previousTarget;
+  for (const { owner, id, payload } of records.iterate()) {
+    let data;
+    try { data = JSON.parse(payload); } catch { invalid(); }
+    if (!data || typeof data !== 'object' || Array.isArray(data) || typeof data.target !== 'string' || !qualificationTargetPattern.test(data.target)
+        || data.disposition !== 'BLOCKED' || data.authority !== 'unverified' || data.independence !== 'unverified'
+        || data.reviewerAssignment !== 'unverified' || data.evidenceAdmissibility !== 'unverified'
+        || data.signature !== 'not-signed' || data.release !== 'not-authorized'
+        || !Array.isArray(data.evidence) || data.evidence.length > 12) invalid();
+    const key = JSON.stringify([owner, id]);
+    if (key === previousKey && data.target !== previousTarget) invalid();
+    previousKey = key;
+    previousTarget = data.target;
+    const seen = new Set();
+    for (const ref of data.evidence) {
+      if (!ref || typeof ref !== 'object' || Array.isArray(ref) || !kinds.has(ref.kind)
+          || typeof ref.id !== 'string' || !ref.id || !Number.isSafeInteger(ref.version) || ref.version < 1
+          || !findRecord.get(owner, ref.kind, ref.id, ref.version)) invalid();
+      const refKey = JSON.stringify([ref.kind, ref.id, ref.version]);
+      if (seen.has(refKey)) invalid();
+      seen.add(refKey);
+      if (ref.sourceSha256 !== null) {
+        if (ref.kind !== 'recovery' || typeof ref.sourceSha256 !== 'string'
+            || findOriginal.get(owner, ref.id)?.sha256 !== ref.sourceSha256) invalid();
+      }
     }
   }
 }
@@ -42,6 +138,10 @@ export function verifyDatabase(db, { requireWorkspace = false, thorough = false 
     ) LIMIT 1`).get();
     if (orphan) throw new Error('Preserved source record is missing.');
     verifyRevisionLinks(db);
+    verifyRightsEvidence(db);
+    verifyQualificationDrafts(db);
+    if (table.get('school_assignments')) verifyAssignedLessons(db, !!table.get('school_lessons'));
+    if (table.get('school_assignments') && table.get('school_submissions')) verifySchoolSubmissions(db);
   }
   if (hasOriginals) {
     for (const original of db.prepare('SELECT bytes, byte_length, sha256 FROM recovery_originals').iterate()) {

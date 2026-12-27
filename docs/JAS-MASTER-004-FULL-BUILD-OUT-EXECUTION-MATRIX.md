@@ -42,8 +42,18 @@ An independent remote clone and the preserved offline bundle (task output: `JAS-
 
 <!-- /coderabbit-ai-generated:v1 -->
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:84c96f9533a91135956a5f6950418332659607884a0cb323f28aecac2fa6163e -->
+
+## Current local worktree increment
+
+WP027 now has private lesson authoring behind a separate explicit grant, integrated with existing assignments, student studies and local snapshot checks. The local test suite passes 40 tests; the hosted backend and independent qualification remain unverified. Current working statuses: **63 PARTIAL, 14 BLOCKED, 13 NOT VERIFIED; 0 accepted**. The earlier 62/14/14 count above describes the prior source snapshot.
+
 ## Critical shared dependencies
 
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 1. **Source and architecture:** reconcile approved offline and actual published history; recover/record JAS-ORG, STM-001, Candidate 006 and unresolved archive sources without stopping independent engineering.
@@ -118,20 +128,34 @@ An independent remote clone and the preserved offline bundle (task output: `JAS-
 
 ### Phase D — JAS School
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:a7cae61748b52b7dd08876db409583e3a37a75eadd18e4967d56b2cd0ef48fd1 -->
+
 | WP / deliverable | Status | Dependencies | Proposed lead | Existing evidence / source | Missing implementation or decision | Acceptance test / evidence required |
 |---|---|---|---|---|---|---|
 | **WP026** School interface | PARTIAL | WP008, WP013 | EDUCATION / TECH | [src/server.js](../src/server.js), [src/public-site.js](../src/public-site.js), [public/workspace.html](../public/workspace.html) — Existing rendered HTML and private hooks; no new framework adopted or full School lifecycle accepted. | Complete student and instructor portal on authenticated durable backend. | Test role-specific navigation and privacy from discovery through enrolled access. |
-| **WP027** Curriculum management | NOT VERIFIED | WP010, WP012 | EDUCATION | No source evidence established | Implement authorized curriculum creation, revision, approval and publishing. | Exercise owner grants, curriculum versions and denied edits. |
-| **WP028** Courses and lessons | PARTIAL | WP026, WP027 | EDUCATION | [src/school.js](../src/school.js), [src/school-access.js](../src/school-access.js), [public/workspace.js](../public/workspace.js) — Local assignments, saved submission and grading; approved curriculum and independent educational qualification unverified. | Replace illustrative local lessons with approved course and lesson lifecycle. | Create, revise and enroll in a course; verify lesson order and persistence. |
+| **WP027** Curriculum management | PARTIAL | WP010, WP012 | EDUCATION | [src/school.js](../src/school.js), [src/school-access.js](../src/school-access.js), [test/server.test.js](../test/server.test.js) — Local private lesson drafts require a separately provisioned author grant; assigned lessons persist across restart and recovery. | Implement versioned curricula, approval, publication and course management. | Exercise owner grants, curriculum versions and denied edits. |
+| **WP028** Courses and lessons | PARTIAL | WP026, WP027 | EDUCATION | [src/school.js](../src/school.js), [src/school-access.js](../src/school-access.js), [public/workspace.js](../public/workspace.js) — Private lessons can be authored, assigned and assessed locally; courses, approved curriculum and independent educational qualification remain unverified. | Replace illustrative local lessons with approved course and lesson lifecycle. | Create, revise and enroll in a course; verify lesson order and persistence. |
 | **WP029** Interactive artistic instruction | NOT VERIFIED | WP028 | EDUCATION / CREATIVE | No source evidence established | Add interactive instruction tied to lessons, progress and accessibility. | Complete an accessible interactive lesson and resume after restart. |
 | **WP030** Figure drawing and anatomy education | NOT VERIFIED | WP028 | EDUCATION / CREATIVE | No source evidence established | Develop and approve figure and anatomy learning materials and exercises. | Review curriculum for educational accuracy; complete and assess a representative exercise. |
-| **WP031** Artistic exercises and assignments | PARTIAL | WP028 | EDUCATION | [src/school.js](../src/school.js), [src/school-access.js](../src/school-access.js), [public/workspace.js](../public/workspace.js) — Local assignments, saved submission and grading; approved curriculum and independent educational qualification unverified. | Integrate version-pinned exercises and assignments with course enrollment. | Assign, submit and retrieve exact revision; reject ungranted instructor and student. |
+| **WP031** Artistic exercises and assignments | PARTIAL | WP028 | EDUCATION | [src/school.js](../src/school.js), [src/school-access.js](../src/school-access.js), [public/workspace.js](../public/workspace.js) — Local assignments can use immutable private lessons and saved artwork studies; course enrollment and independent qualification remain unverified. | Integrate version-pinned exercises and assignments with course enrollment. | Assign, submit and retrieve exact revision; reject ungranted instructor and student. |
 | **WP032** Student portfolios | PARTIAL | WP012, WP031 | EDUCATION / TECH | [public/workspace.js](../public/workspace.js) — public/workspace.js: private assessed portfolio and counts; graded portfolio UI not exercised | Complete portfolio organization and secure access, including revision history. | Add a graded artifact, reopen it and deny cross-student reads. |
 | **WP033** Instructor tools | PARTIAL | WP012, WP031 | EDUCATION | [src/school.js](../src/school.js), [src/school-access.js](../src/school-access.js), [public/workspace.js](../public/workspace.js) — Local assignments, saved submission and grading; approved curriculum and independent educational qualification unverified. | Extend instructor tools for roster, assignments, feedback and course administration. | Exercise granted roster access, assignment lifecycle and grant revocation. |
 | **WP034** Assessment and artistic critique | PARTIAL | WP033 | EDUCATION | [src/school.js](../src/school.js), [src/school-access.js](../src/school-access.js), [public/workspace.js](../public/workspace.js) — Local assignments, saved submission and grading; approved curriculum and independent educational qualification unverified. | Support governed critique, assessment revisions and feedback delivery. | Grade and revise feedback; verify exact submitted revision, audit trail and isolation. |
 | **WP035** Student progression and records | PARTIAL | WP034 | EDUCATION / TECH | [public/workspace.js](../public/workspace.js) — public/workspace.js: private assessed portfolio and counts; graded portfolio UI not exercised | Implement enrollment, completion and durable student progression history. | Complete a course, restart and recover progress and assessment history. |
 
+<!-- /coderabbit-ai-generated:v1 -->
+
 ### Phase E — Art Facts and research
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:351dcdac6ef8b13caf5fafa6d50fd6304044480d398b4f687e5bba17715f9ed7 -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:2e70f7fe5682709e268aac2e373586e78e7512e49183cda72d989949332df065 -->
 
 | WP / deliverable | Status | Dependencies | Proposed lead | Existing evidence / source | Missing implementation or decision | Acceptance test / evidence required |
 |---|---|---|---|---|---|---|
@@ -139,9 +163,13 @@ An independent remote clone and the preserved offline bundle (task output: `JAS-
 | **WP037** Artistic research library | PARTIAL | WP036 | RESEARCH | [src/workspace.js](../src/workspace.js), [public/workspace.js](../public/workspace.js) — src/workspace.js + UI: searchable revisable research, unverified citations (test, web043–045) | Create governed research collections and import/reference workflows. | Add and retrieve versioned research with source, author and access rights. |
 | **WP038** Historical art references | NOT VERIFIED | WP036 | RESEARCH | No source evidence established | Recover and attribute historical references with source reliability. | Trace representative claims to documented sources and record conflicts. |
 | **WP039** Jurreauism conceptual archive | NOT VERIFIED | WP036 | RESEARCH | No source evidence established | Reconcile Jurreauism conceptual records and distinguish artistic theory from facts. | Review original sources and verify search, versioning and classification. |
-| **WP040** Research provenance and citations | PARTIAL | WP036 | RESEARCH / GOVERNANCE | [src/workspace.js](../src/workspace.js), [public/workspace.html](../public/workspace.html) — Local research record structure; no independent verification of a citation or historical fact.; src/workspace.js + UI: searchable revisable research, unverified citations (test, web043–045) | Expand citation validation, source revision and provenance relationships. | Edit research and recover original citation, author, time and source linkage. |
+| **WP040** Research provenance and citations | PARTIAL | WP036 | RESEARCH / GOVERNANCE | [Workspace](../src/workspace.js), [snapshot verifier](../src/database-integrity.js), [regression](../test/server.test.js) — Private research revisions can link an exact Recovery record revision; snapshot verification checks the link and workspace ownership. Source authenticity and production custody remain unverified. | Expand citation validation, source revision and provenance relationships. | Edit research and recover original citation, author, time and source linkage. |
 | **WP041** Artistic analysis and interpretation | PARTIAL | WP040 | RESEARCH / CREATIVE | [src/workspace.js](../src/workspace.js) — src/workspace.js + UI: searchable revisable research, unverified citations (test, web043–045) | Develop transparent artistic analysis with evidence and interpretation boundaries. | Review sample analyses for citations, uncertainty and separation from historical facts. |
 | **WP042** Research publication workflows | PARTIAL | WP012, WP040 | RESEARCH / PUBLISHING | [src/workforce.js](../src/workforce.js), [src/workspace.js](../src/workspace.js), [docs/milestone-16-workflows.md](../docs/milestone-16-workflows.md) — Private editorial review handoff; release remains unauthorized. | Add editorial review, approval and controlled research release. | Route a pinned draft for independent review; reject unauthorized publication. |
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ### Phase F — Gallery, Museum and Archive
 
@@ -240,4 +268,79 @@ An independent remote clone and the preserved offline bundle (task output: `JAS-
 
 - Preserved local candidate: source archive (task output: `JAS-MASTER-004-FULL-SOURCE.tar.gz`), source manifest (task output: `JAS-MASTER-004-FULL-SOURCE.sha256`), historical evidence manifest (task output: `JAS-MASTER-004-FULL-EVIDENCE.sha256`), and R4 handoff (task output: `JAS-MASTER-004-R4-HANDOFF.zip`).
 - Earlier package-level mapping: Full Matrix (task output: `JAS-MASTER-004-FULL-MATRIX.csv`) (SHA-256 `06337da41603e391a2ccdbcb514ce0ca3f734e40266815d6061c7e5ae94824e6`). This matrix updates its evidence and preserves its dependency edges; source files are evidence of code, not proof of completion.
-- Next executable tasks: reconcile source history and the target branch; select a compatible persistence and identity design based on existing contracts; independently advance accessible creative, School, research and archive work with synthetic fixtures. Actual MAX service connections, authentic artwork publication, payments and release await their specific prerequisites.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:76f97c10b66e5296270caeea108987788c1c8a5c60a85596e08c1c7a23c80694 -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:52015a31d02689d25a6d536174177f2fe2108c2d0038ba5e7058c9283ed642da -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:dc540430e875a5dba1faeece4e51e5085f04b7f1585aa4691041e42e35eb4b6d -->
+
+- Current local work, pending Apply: School lesson drafts and assignment authorization remain limited to the local Node/SQLite workspace. Snapshot verification checks selected School, artwork, archive and rights-evidence references and source metadata; `node --test test/verify-snapshot.test.js` passed 5/5 and `npm test` passed 42/42 on the working tree. These checks do not qualify WP027, WP028, WP031, WP034, WP049 or WP085, and hosted recovery remains open.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:da737acc460d14bc875c94f227e8f64cd3f65e3f4b20f2c47f3e9566969402d1 -->
+
+- Pending Apply: the private BEEMAX view can select supporting ICVs and inspect held proposals and prerequisites. Local HTTP tests and a synthetic shared Preview exercise passed; this does not establish authorized dispatch or qualify WP060–WP061.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:7896462c567b87212e44aa38b0c505458fd97b5d0d8d6697af7e5b99500720b0 -->
+
+- Exhibition 001: synthetic shared Preview exercised the seven-room guided route, direct room selection, 2D caption and label, revision pinning after an edit, and reduced-motion default and transition suppression. WP043–WP046 remain partial; original artwork, rights, assistive-technology and professional qualification remain open.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:b03276ad8fa8d8686778abb780708d407592fc0a72822b90454f1600a8989bb5 -->
+
+- Local rehearsal: two synthetic accounts completed a held-proposal assignment, revision handoff, grant revocation and coordinator review in shared Preview. A private exhibition inventory showed one unverified rights report and remained empty to the other account. This demonstrates a local rehearsal, not authorized live ICV dispatch; WP060–WP061 remain open.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:2b680e55ff79962541e4a55a37fac9a5ad6c5c22559522344ed6bb3a70841d1d -->
+
+- Milestone 16: a clean extraction of the 76-file local candidate passed 42/42 tests, including source revision privacy, editorial handoff to a synthetic ICV-PUBLISHING operator, and verification before restoring the local SQLite snapshot. WP002–WP003, WP042 and WP060–WP061 remain open; this does not authenticate organizational sources or authorize publication.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:bc37df9f1f3795c95b4202ae76def17e002a6eaea759a581af4262d5d5d2a9d0 -->
+
+- Milestone 17: local regression now exercises account isolation, the most recent 100 visible rehearsals, no-store responses and operator grant revocation. `npm test` passed 43/43 on the working tree. Institutional authority, hosted operation and independent qualification remain open.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:c0cf70794cf9fff25787b34b0e9fc5e8b828786688ed1c872cd769159a17910e -->
+
+- M18/M19: local regression checks interrupted rehearsals from accepted and changes-requested states across snapshot restores, and recovers both revisions of a private artwork review. `npm test` passed 43/43; artistic qualification and operational ICV execution remain unverified.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:42021be96f2eab960c91ebf243970fd626eba8d1bfbf69d669f90d51d6e78826 -->
+
+- Sprint 12: local Preview verified directory search and a synthetic enquiry receipt. Regression tests exercised the rolling intake limit, expiration and record preservation; `npm test` passed 43/43. Hosted abuse controls, privacy operations and release remain unverified.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:6be389eef519c2de23d5fff69222acc021988bb10ebd6ba9ce3195ef9b272a1c -->
+
+- Qualification preparation: snapshot verification now checks owner-scoped evidence revisions, recorded fingerprints, fixed targets and reserved decision fields. `npm test` passed 44/44 locally. It does not establish evidence authenticity, independent review or release authority.
+- Local recovery drill: one verified SQLite copy restored School, Archive, source bytes and sandbox commerce reconciliation through a separate local server; separate synthetic instructor/student access and revocation were exercised in Preview. A 76-file clean extraction passed 44/44 tests. Hosted backup, rollback, production security and independent qualification remain open.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->

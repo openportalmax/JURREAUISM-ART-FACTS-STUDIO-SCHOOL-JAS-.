@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EnquiryCapacityError, ICV_CATALOG, Kernel, WorkProposalError } from './kernel.js';
-import { Workspace, WorkspaceError, archiveClasses, lessons, orgRecordIds, originalLimit, publicationFormats, rightsPositions } from './workspace.js';
+import { Workspace, WorkspaceError, archiveClasses, orgRecordIds, originalLimit, publicationFormats, rightsPositions } from './workspace.js';
 import { gapClasses, programme } from './programme.js';
 import { School } from './school.js';
 import { exhibition001, exhibitionReview } from './exhibition.js';
@@ -156,7 +156,11 @@ export function createJasServer({ kernel, sample = false, publicEnquiries = samp
         if (pathname === '/api/exhibition-001' && method === 'GET') {
           return json(response, 200, { title: 'Exhibition 001', status: 'private-draft', rooms: exhibition001 });
         }
-        if (pathname === '/api/lessons' && method === 'GET') return json(response, 200, lessons);
+        if (pathname === '/api/lessons' && method === 'GET') return json(response, 200, school.availableLessons(owner));
+        if (pathname === '/api/school/lessons') {
+          if (method === 'GET') return json(response, 200, { mayAuthor: school.canAuthor(owner), lessons: school.authoredLessons(owner) });
+          if (method === 'POST') return json(response, 201, school.createLesson(owner, await readMemberJson()));
+        }
         if (pathname === '/api/school/assignments') {
           if (method === 'GET') return json(response, 200, { assignments: school.visibleAssignments(owner), roster: school.roster(owner) });
           if (method === 'POST') return json(response, 201, school.assign(owner, await readMemberJson()));
@@ -207,7 +211,9 @@ export function createJasServer({ kernel, sample = false, publicEnquiries = samp
           if (method === 'GET') return json(response, 200, id
             ? workspace.get(owner, kind, id, url.searchParams.has('version') ? Number(url.searchParams.get('version')) : undefined)
             : workspace.list(owner, kind));
-          if (method === 'POST') return json(response, id ? 200 : 201, workspace.save(owner, kind, await readMemberJson(), id));
+          if (method === 'POST') return json(response, id ? 200 : 201, workspace.save(owner, kind, await readMemberJson(), id, {
+            lessonLookup: (member, lessonId) => school.lessonFor(member, lessonId)
+          }));
         }
         const editorial = /^\/api\/editorial-review\/([a-f0-9-]{36})$/.exec(pathname);
         if (editorial && method === 'POST') {

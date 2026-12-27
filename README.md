@@ -79,7 +79,23 @@ Work-package proposals require a decision proposal first. They record suggested 
 
 <!-- /coderabbit-ai-generated:v1 --> No automated assignment, dispatch, approval, external action, publication, payment or deployment is enabled. The coding-agent adapter is not connected. A request and its decision are local records, not evidence that institutional work happened.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:e7fcb67727bee247f6527c7d5815fc9b204e739a2969dc7c7de7c7392de275f2 -->
+
+## Architecture documentation
+
+The [Layer 01 institutional blueprint](docs/JAS-MAX-VIRTUAL-COMPLETE-IMPLEMENTATION-BLUEPRINT.md) is a new reconstruction. The [15-layer register](docs/JAS-MAX-VIRTUAL-15-LAYER-ARCHITECTURE-REGISTER.md), [90-package traceability](docs/JAS-MAX-VIRTUAL-90-WP-TRACEABILITY.md), and [Layer 02 engineering draft](docs/JAS-MAX-VIRTUAL-SYSTEMS-ENGINEERING-SPECIFICATION.md) describe the target and outstanding verification. <!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:440782b4eb9a7b03831329c17efe14a2f9c8abb856e13ee76beded49b580644d -->
+
+The [execution matrix](docs/JAS-MASTER-004-FULL-BUILD-OUT-EXECUTION-MATRIX.md) controls package status and acceptance. Run `node scripts/verify-architecture.mjs` to check the document structure, matrix fields and links. This check does not establish design completeness or independent acceptance.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
 ## Qualification and outstanding work
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated:v1 -->
 

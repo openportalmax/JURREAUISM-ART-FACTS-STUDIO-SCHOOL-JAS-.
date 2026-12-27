@@ -18,6 +18,14 @@ export class School {
         student TEXT NOT NULL REFERENCES studio_accounts(id),
         PRIMARY KEY (instructor, student), CHECK(instructor <> student)
       );
+      CREATE TABLE IF NOT EXISTS school_lesson_authors (
+        instructor TEXT PRIMARY KEY REFERENCES studio_accounts(id)
+      );
+      CREATE TABLE IF NOT EXISTS school_lessons (
+        id TEXT PRIMARY KEY, instructor TEXT NOT NULL REFERENCES studio_accounts(id),
+        title TEXT NOT NULL, instruction TEXT NOT NULL, created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS school_lessons_instructor ON school_lessons(instructor);
       CREATE TABLE IF NOT EXISTS school_assignments (
         id TEXT PRIMARY KEY, instructor TEXT NOT NULL REFERENCES studio_accounts(id),
         student TEXT NOT NULL REFERENCES studio_accounts(id),
@@ -35,7 +43,7 @@ export class School {
         feedback TEXT NOT NULL, graded_at TEXT NOT NULL
       );
     `);
-    for (const table of ['school_assignments', 'school_submissions', 'school_assessments']) {
+    for (const table of ['school_assignments', 'school_submissions', 'school_assessments', 'school_lessons']) {
       this.db.exec(`
         CREATE TRIGGER IF NOT EXISTS ${table}_no_update BEFORE UPDATE ON ${table}
           BEGIN SELECT RAISE(ABORT, 'school records are immutable'); END;
@@ -43,6 +51,51 @@ export class School {
           BEGIN SELECT RAISE(ABORT, 'school records are immutable'); END;
       `);
     }
+  }
+
+  setLessonAuthorGrant(instructorName, allowed) {
+    const instructor = this.db.prepare('SELECT id FROM studio_accounts WHERE name = ? AND key_digest IS NOT NULL').get(instructorName)?.id;
+    if (!instructor) throw new WorkspaceError(400, 'Use a provisioned account.');
+    if (allowed) this.db.prepare('INSERT OR IGNORE INTO school_lesson_authors VALUES (?)').run(instructor);
+    else this.db.prepare('DELETE FROM school_lesson_authors WHERE instructor = ?').run(instructor);
+  }
+
+  canAuthor(instructor) {
+    return !!this.db.prepare('SELECT 1 FROM school_lesson_authors WHERE instructor = ?').get(instructor);
+  }
+
+  authoredLessons(instructor) {
+    return this.db.prepare(`SELECT id, title, instruction, created_at AS createdAt FROM school_lessons
+      WHERE instructor = ? ORDER BY rowid DESC`).all(instructor);
+  }
+
+  availableLessons(owner) {
+    const assigned = this.db.prepare(`SELECT l.id, l.title, l.instruction, l.instructor AS authorId FROM school_lessons l
+      WHERE l.instructor = ? OR EXISTS (
+        SELECT 1 FROM school_assignments a WHERE a.lesson = l.id AND a.student = ?
+      ) ORDER BY l.rowid DESC`).all(owner, owner);
+    const canAuthor = this.canAuthor(owner);
+    return [...lessons, ...assigned.map(({ authorId, ...lesson }) => ({
+      ...lesson, assignable: authorId === owner && canAuthor
+    }))];
+  }
+
+  lessonFor(owner, id) {
+    return this.availableLessons(owner).find(lesson => lesson.id === id);
+  }
+
+  createLesson(instructor, input) {
+    const title = required(input?.title, 'Lesson title', 100);
+    const instruction = required(input?.instruction, 'Lesson instructions', 2000);
+    return this.workspace.kernel.transaction(() => {
+      if (!this.canAuthor(instructor)) throw new WorkspaceError(403, 'Lesson authoring access is required.');
+      const { count } = this.db.prepare('SELECT count(*) AS count FROM school_lessons WHERE instructor = ?').get(instructor);
+      if (count >= 250) throw new WorkspaceError(409, 'This instructor has reached the lesson limit.');
+      const id = randomUUID();
+      this.db.prepare('INSERT INTO school_lessons VALUES (?, ?, ?, ?, ?)')
+        .run(id, instructor, title, instruction, new Date().toISOString());
+      return this.authoredLessons(instructor).find(lesson => lesson.id === id);
+    });
   }
 
   setGrant(instructorName, studentName, allowed) {
@@ -95,11 +148,17 @@ export class School {
 
   assign(instructor, input) {
     const student = required(input?.studentId, 'Student', 36);
-    const lesson = lessons.find(item => item.id === input.lessonId);
-    if (!lesson) throw new WorkspaceError(400, 'Choose a lesson.');
-    const brief = required(input.brief, 'Assignment instructions', 2000);
+    const lessonId = required(input?.lessonId, 'Lesson', 36);
+    const brief = required(input?.brief, 'Assignment instructions', 2000);
     return this.workspace.kernel.transaction(() => {
       if (!this.canInstruct(instructor, student)) throw new WorkspaceError(403, 'No instructor access for this student.');
+      const lesson = lessons.find(item => item.id === lessonId) ?? this.db.prepare(
+        'SELECT id, title FROM school_lessons WHERE id = ? AND instructor = ?'
+      ).get(lessonId, instructor);
+      if (!lesson) throw new WorkspaceError(400, 'Choose a lesson.');
+      if (!lessons.some(item => item.id === lesson.id) && !this.canAuthor(instructor)) {
+        throw new WorkspaceError(403, 'Lesson authoring access is required.');
+      }
       const { count } = this.db.prepare('SELECT count(*) AS count FROM school_assignments WHERE instructor = ?').get(instructor);
       if (count >= 250) throw new WorkspaceError(409, 'This instructor has reached the assignment limit.');
       const id = randomUUID();

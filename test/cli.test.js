@@ -4,9 +4,39 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { Kernel } from '../src/kernel.js';
+import { Workspace } from '../src/workspace.js';
+import { School } from '../src/school.js';
 
 const cli = (database, args, input) => spawnSync(process.execPath, ['src/cli.js', ...args], {
   env: { ...process.env, JAS_DATABASE: database }, input, encoding: 'utf8'
+});
+
+test('lesson author access is granted and revoked separately from instructor access', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'jas-lesson-access-'));
+  const db = join(dir, 'school.sqlite');
+  const kernel = new Kernel(db);
+  try {
+    const workspace = new Workspace(kernel);
+    workspace.issueKey('Instructor');
+    workspace.issueKey('Student');
+    const school = new School(workspace);
+    school.setGrant('Instructor', 'Student', true);
+    const instructor = workspace.db.prepare('SELECT id FROM studio_accounts WHERE name = ?').get('Instructor').id;
+    const author = args => spawnSync(process.execPath, ['src/school-access.js', ...args], {
+      env: { ...process.env, JAS_DATABASE: db }, encoding: 'utf8'
+    });
+    assert.equal(school.canAuthor(instructor), false);
+    assert.notEqual(author(['lesson-grant', 'Missing']).status, 0);
+    assert.equal(author(['lesson-grant', 'Instructor']).status, 0);
+    assert.equal(school.canAuthor(instructor), true);
+    assert.equal(author(['lesson-revoke', 'Instructor']).status, 0);
+    assert.equal(school.canAuthor(instructor), false);
+    assert.equal(school.roster(instructor).length, 1);
+  } finally {
+    kernel.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('CLI intake, plan and retrieval work across separate processes', () => {

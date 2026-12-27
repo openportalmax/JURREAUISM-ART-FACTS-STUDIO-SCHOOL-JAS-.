@@ -19,7 +19,13 @@ A local member can register provenance notes about a saved owned artwork, resear
 
 ## BEEMAX held proposals
 
-A locally authenticated member can record a work proposal against their own request after a decision proposal exists. Proposed leads use the recovered ICV names. Dependencies point to earlier proposals for the same request. The kernel records proposals and their evidence requirements; proposals remain held and authority stays unverified. There is no route to dispatch them, select institutional approvers, or perform an external action.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:f1104a2bd358040679e647fe8d18a4392114ff9d64e16cb4cc3bff2f62589409 -->
+
+A locally authenticated member can record a work proposal against their own request after a decision proposal exists. Proposed leads and supporting ICVs use the recovered ICV names; the lead cannot also be a supporting ICV. Dependencies point to earlier proposals for the same request. The private Operations view shows each proposal’s supporting ICVs, prerequisites, acceptance criteria, evidence and authorization boundaries. The kernel records proposals and their evidence requirements; proposals remain held and authority stays unverified. There is no route to dispatch them, select institutional approvers, or perform an external action.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Qualification boundary
 

@@ -109,7 +109,7 @@
         </div>
       </section>
       <section id="school" class="panel">
-        <p class="eyebrow">02 / SAMPLE LESSONS</p><h2>School</h2>
+        <p class="eyebrow">02 / PRIVATE LEARNING</p><h2>School</h2>
         <div class="columns">
           <form id="submission-form">
             <label>Lesson <select id="lesson" name="lessonId" required></select></label>
@@ -120,6 +120,16 @@
           </form>
           <div><h3>Your submissions</h3><p id="progress" class="hint"></p><ul id="submission-list" class="records"></ul></div>
         </div>
+        <section id="lesson-authoring" class="school-assessments" aria-labelledby="lesson-authoring-title" hidden>
+          <h3 id="lesson-authoring-title">Private lesson drafts</h3>
+          <p class="hint">Drafts can be assigned to granted students. Create a new draft to change a lesson already in use.</p>
+          <form id="lesson-create-form" hidden>
+            <label>Lesson title <input name="title" maxlength="100" required></label>
+            <label>Lesson instructions <textarea name="instruction" maxlength="2000" required></textarea></label>
+            <button type="submit">Save private lesson</button>
+          </form>
+          <ul id="authored-lesson-list" class="records"></ul>
+        </section>
         <div class="school-assessments">
           <h3>Assignments &amp; assessment</h3>
           <p class="hint">Use a submitted study to answer an assignment. Your instructor can review that study and record feedback.</p>
@@ -151,6 +161,9 @@
               <option value="source-claim">Claim from a source</option><option value="interpretation">Interpretation</option><option value="original-theory">Original theory</option>
             </select></label>
             <label>Citation or origin <input name="citation" maxlength="400" required></label>
+            <label>Recovery record revision (optional) <select name="citationSource">
+              <option value="">No recovery record linked</option>
+            </select></label>
             <label>Notes <textarea name="notes" maxlength="4000" required></textarea></label>
             <button id="save-note" type="submit">Record research note</button>
             <button type="button" id="cancel-note" hidden>Cancel revision</button>
@@ -332,6 +345,8 @@
           <div><h3>Request register</h3><p class="hint">Decision proposals are held for review. Automated dispatch is unavailable.</p><ul id="request-list" class="records"></ul><div id="request-detail" hidden></div>
             <form id="work-form" hidden>
               <label>Proposed lead ICV <select name="responsible" required></select></label>
+              <label>Supporting ICVs <select name="supporting" multiple aria-describedby="supporting-help"></select></label>
+              <p class="hint" id="supporting-help">Optional. Select other ICVs needed for the proposal.</p>
               <label>Earlier work proposals for this request <select name="dependencies" multiple aria-describedby="dependency-help"></select></label>
               <p class="hint" id="dependency-help">Optional. Select only actual prerequisites.</p>
               <label>Deliverable <input name="deliverable" maxlength="2000" required></label>

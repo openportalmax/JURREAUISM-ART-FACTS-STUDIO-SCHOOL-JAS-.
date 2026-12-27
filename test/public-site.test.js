@@ -129,15 +129,25 @@ test('enquiry intake is opt-in and sends a private auditable record to local BEE
 
 test('public enquiry capacity rejects new intake without partially registering it', async t => {
   const app = await site(t, { sample: true });
+  let oldest;
   for (let index = 0; index < 100; index++) {
-    app.kernel.registerPublicEnquiry({
+    const registered = app.kernel.registerPublicEnquiry({
       source: 'Public enquiry', original: 'Synthetic fixture', type: 'question', restrictions: 'Private intake'
     }, 'general');
+    if (index === 0) oldest = registered.id;
   }
   const full = await send(app);
   assert.equal(full.status, 429);
   assert.match(await full.text(), /temporarily full/);
   assert.equal(app.kernel.db.prepare('SELECT count(*) AS total FROM requests').get().total, 100);
+
+  // Age one synthetic receipt out of the rolling window without deleting its history.
+  const older = new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString();
+  app.kernel.db.prepare('UPDATE public_enquiries SET received_at = ? WHERE request_id = ?').run(older, oldest);
+  assert.equal((await send(app)).status, 201);
+  assert.equal((await send(app)).status, 429);
+  assert.equal(app.kernel.db.prepare('SELECT count(*) AS total FROM requests').get().total, 101);
+  assert.deepEqual(app.kernel.getRequest(oldest).events.map(event => event.kind), ['input.registered', 'enquiry.received']);
 });
 
 test('Exhibition 001 leads the public entrance and links to a protected seven-stop tour', async t => {

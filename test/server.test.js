@@ -1,5 +1,5 @@
 import { once } from 'node:events';
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,6 +9,8 @@ import { Kernel } from '../src/kernel.js';
 import { createJasServer } from '../src/server.js';
 import { Workspace, originalLimit } from '../src/workspace.js';
 import { snapshot } from '../src/snapshot.js';
+import { verifySnapshot } from '../src/verify-snapshot.js';
+import { DatabaseSync } from 'node:sqlite';
 import { School } from '../src/school.js';
 import { WorkforceRehearsal } from '../src/workforce.js';
 
@@ -174,12 +176,14 @@ test('source gaps, archive revisions and held work are private and preserve evid
 
     const request = await app.request('/api/requests', { cookie, data: { type: 'project', original: 'Prepare study', restrictions: 'Local only' } });
     const route = `/api/requests/${request.body.id}`;
-    const work = { responsible: 'ICV-CREATIVE', deliverable: 'Sketch plan', acceptance: 'Reviewed', evidence: 'Review record', boundaries: 'No release' };
+    const work = { responsible: 'ICV-CREATIVE', supporting: ['ICV-RESEARCH'], deliverable: 'Sketch plan', acceptance: 'Reviewed', evidence: 'Review record', boundaries: 'No release' };
     assert.equal((await app.request(route + '/work', { cookie, data: work })).status, 400);
     assert.equal((await app.request(route + '/decision', { cookie, data: {} })).status, 201);
     assert.equal((await app.request(route + '/work', { cookie: other, data: work })).status, 404);
     const proposal = await app.request(route + '/work', { cookie, data: work });
     assert.equal(proposal.status, 201);
+    assert.deepEqual(proposal.body.supporting, ['ICV-RESEARCH']);
+    assert.equal((await app.request(route + '/work', { cookie, data: { ...work, supporting: ['ICV-CREATIVE'] } })).status, 400);
     const next = await app.request(route + '/work', { cookie, data: { ...work, dependencies: [proposal.body.id] } });
     assert.equal(next.body.status, 'held-for-review');
     assert.equal(next.body.authority, 'unverified');
@@ -188,6 +192,11 @@ test('source gaps, archive revisions and held work are private and preserve evid
     assert.equal((await app.request(route + '/dispatch', { cookie, data: {} })).status, 404);
     const detail = await app.request(route, { cookie });
     assert.deepEqual(detail.body.events.map(event => event.kind), ['input.registered', 'decision.proposed', 'work.proposed', 'work.proposed']);
+    const saved = detail.body.events[2].payload;
+    assert.deepEqual(saved.supporting, work.supporting);
+    assert.equal(saved.acceptance, work.acceptance);
+    assert.equal(saved.evidence, work.evidence);
+    assert.equal(saved.boundaries, work.boundaries);
   } finally {
     await app.stop();
   }
@@ -866,7 +875,14 @@ test('organizational intake and publication handoff preserve exact evidence thro
     assert.equal(admitted.body.sha256, createHash('sha256').update(bytes).digest('hex'));
     assert.equal(admitted.body.authority, 'unverified');
     assert.equal(admitted.body.mappingStatus, 'unreconciled');
-    assert.equal((await post(org + '/' + admitted.body.id, author, { ...orgPayload, baseVersion: 1, reportedEdition: 'Corrected report' })).status, 200);
+    const corrected = await post(org + '/' + admitted.body.id, author, {
+      ...orgPayload, baseVersion: 1, recordKey: 'JAS-ORG-010', reportedEdition: 'Corrected report'
+    });
+    assert.equal(corrected.status, 200);
+    assert.equal(corrected.body.recordKey, 'JAS-ORG-004');
+    assert.equal(corrected.body.recoveryId, admitted.body.recoveryId);
+    assert.equal(corrected.body.recoveryVersion, admitted.body.recoveryVersion);
+    assert.equal(corrected.body.sha256, admitted.body.sha256);
     assert.deepEqual((await get(org + '/' + admitted.body.id + '?version=1', author)).body, admitted.body);
     assert.equal((await get(org + '/' + admitted.body.id, editor)).status, 404);
 
@@ -905,6 +921,7 @@ test('organizational intake and publication handoff preserve exact evidence thro
     assert.equal((await get(requestPath, editor)).status, 404);
     const request = (await get(requestPath, author)).body;
     assert.match(request.original, /Private essay fixture.*publication revision 1/);
+    assert.doesNotMatch(JSON.stringify(request), /Private synopsis only/);
     assert.deepEqual(request.events.map(event => event.kind), ['input.registered', 'editorial.review-requested']);
     assert.equal((await post(requestPath + '/decision', author, {})).body.status, 'held-for-review');
     const work = await post(requestPath + '/work', author, {
@@ -935,12 +952,16 @@ test('organizational intake and publication handoff preserve exact evidence thro
     assert.equal(updatedReview.status, 201);
     assert.notEqual(updatedReview.body.id, requestId);
     assert.equal((await post(endpoint, author, { revision: 1 })).body.id, requestId);
-    assert.equal((await get(publications + '/' + draft.body.id + '?version=1', author)).body.title, 'Private essay fixture');
+    const earlierDraft = (await get(publications + '/' + draft.body.id + '?version=1', author)).body;
+    assert.equal(earlierDraft.title, 'Private essay fixture');
+    assert.equal(earlierDraft.archiveId, draft.body.archiveId);
+    assert.equal(earlierDraft.archiveVersion, draft.body.archiveVersion);
     const publicPage = await fetch(app.url + '/publishing');
     assert.equal(publicPage.status, 200);
     assert.doesNotMatch(await publicPage.text(), /Private essay fixture|Revised title|Synthetic editorial response/);
 
     snapshot(live, backup);
+    verifySnapshot(backup);
     restored = await start(backup, false, { workforceRehearsal: true });
     assert.equal((await post(endpoint, author, { revision: 1 }, restored)).body.id, requestId);
     assert.deepEqual((await get(org + '/' + admitted.body.id + '?version=1', author, restored)).body, admitted.body);
@@ -1005,6 +1026,48 @@ test('institution overview aggregates only the current account and updates witho
   }
 });
 
+test('institution overview counts only the latest 100 visible local rehearsals and honors operator revocation', async () => {
+  const app = await start(':memory:', false, { workforceRehearsal: true });
+  try {
+    const workspace = new Workspace(app.kernel);
+    const workforce = new WorkforceRehearsal(workspace);
+    async function member(name) {
+      const response = await app.request('/api/session', { data: { key: workspace.issueKey(name) } });
+      const cookie = response.headers.get('set-cookie').split(';')[0];
+      return { cookie, id: workspace.account(cookie.split('=')[1]).id };
+    }
+    const coordinator = await member('Synthetic overview coordinator');
+    const operator = await member('Synthetic overview operator');
+    const other = await member('Synthetic unrelated account');
+    workforce.setGrant('Synthetic overview coordinator', 'coordinator', true);
+    workforce.setGrant('Synthetic overview operator', 'ICV-CREATIVE', true);
+    let requestId;
+    for (let index = 0; index < 101; index++) {
+      if (index % 40 === 0) {
+        requestId = app.kernel.registerInput({ source: 'Synthetic coordinator', type: 'creative',
+          original: 'Private synthetic request', restrictions: 'Local rehearsal only' }, coordinator.id).id;
+        app.kernel.prepareDecision(requestId);
+      }
+      const proposal = app.kernel.proposeWork(requestId, { responsible: 'ICV-CREATIVE', deliverable: `Private study ${index}`,
+        acceptance: 'Review', evidence: 'Private source', boundaries: 'No release' });
+      const assignment = workforce.assign(coordinator.id, proposal.id, { assignee: operator.id });
+      if (index === 0) workforce.advance(operator.id, assignment.id, { action: 'accept' });
+    }
+    const overview = async actor => app.request('/api/institution/overview', { cookie: actor.cookie });
+    const coordinatorView = await overview(coordinator);
+    const expected = { enabled: true, shown: 100, limit: 100, states: { assigned: 100 } };
+    assert.deepEqual(coordinatorView.body.operation.rehearsal, expected);
+    assert.equal(coordinatorView.headers.get('cache-control'), 'no-store');
+    assert.doesNotMatch(JSON.stringify(coordinatorView.body), /Private synthetic request|Private study|Private source/);
+    assert.deepEqual((await overview(operator)).body.operation.rehearsal, expected);
+    assert.deepEqual((await overview(other)).body.operation.rehearsal, { enabled: true, shown: 0, limit: 100, states: {} });
+    workforce.setGrant('Synthetic overview operator', 'ICV-CREATIVE', false);
+    assert.deepEqual((await overview(operator)).body.operation.rehearsal, { enabled: true, shown: 0, limit: 100, states: {} });
+  } finally {
+    await app.stop();
+  }
+});
+
 test('private artistic review preserves nine weighted scores, pinned artwork and corrections without granting release', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'jas-art-review-'));
   const db = join(dir, 'live.sqlite'), backup = join(dir, 'backup.sqlite');
@@ -1050,10 +1113,12 @@ test('private artistic review preserves nine weighted scores, pinned artwork and
     assert.equal((await post(path + '/' + created.body.id, { ...input, baseVersion: 1 })).status, 409);
     assert.deepEqual((await get(path + '/' + created.body.id + '?version=1')).body, created.body);
     snapshot(db, backup);
+    verifySnapshot(backup);
     restored = await start(backup);
     const recovered = await restored.request(path + '/' + created.body.id, { cookie: owner });
     assert.equal(recovered.headers.get('cache-control'), 'no-store');
     assert.deepEqual(recovered.body, corrected.body);
+    assert.deepEqual((await restored.request(path + '/' + created.body.id + '?version=1', { cookie: owner })).body, created.body);
     assert.equal((await restored.request(path + '/' + created.body.id, { cookie: other })).status, 404);
   } finally {
     await restored?.stop();
@@ -1064,9 +1129,9 @@ test('private artistic review preserves nine weighted scores, pinned artwork and
 
 test('interrupted rehearsal retains history and dependent work waits for reviewed evidence after restoration', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'jas-interrupted-'));
-  const db = join(dir, 'live.sqlite'), backup = join(dir, 'backup.sqlite');
+  const db = join(dir, 'live.sqlite'), backup = join(dir, 'backup.sqlite'), secondBackup = join(dir, 'second-backup.sqlite');
   const app = await start(db, false, { workforceRehearsal: true });
-  let restored;
+  let restored, finalRestore;
   try {
     const workspace = new Workspace(app.kernel);
     const workforce = new WorkforceRehearsal(workspace);
@@ -1105,13 +1170,33 @@ test('interrupted rehearsal retains history and dependent work waits for reviewe
     const artwork = await post('/api/records/artwork', worker, { title: 'Recovered study', strokes: drawing }, restored);
     const submission = { action: 'submit', kind: 'artwork', recordId: artwork.body.id, revision: 1, note: 'Evidence after recovery' };
     assert.equal((await post(route, worker, submission, restored)).body.state, 'evidence-submitted');
-    assert.equal((await post(route, coordinator, { action: 'review', note: 'Reference checked.' }, restored)).body.state, 'reviewed');
-    assert.equal((await post(nextPath, coordinator, { assignee: worker.id }, restored)).status, 201);
-    const result = (await get('/api/workforce', coordinator, restored)).body.assignments.find(item => item.id === assignment.id);
-    assert.deepEqual(result.history.map(event => event.state), ['assigned', 'accepted', 'blocked', 'accepted', 'evidence-submitted', 'reviewed']);
+    assert.equal((await post(route, coordinator, { action: 'return', note: 'Please clarify the study.' }, restored)).body.state, 'changes-requested');
+    assert.equal((await post(route, worker, { action: 'block', note: '' }, restored)).status, 400);
+    assert.equal((await post(route, worker, { action: 'block', note: 'Materials unavailable.' }, restored)).body.state, 'blocked');
+    assert.equal((await post(nextPath, coordinator, { assignee: worker.id }, restored)).status, 409);
+    assert.equal((await post(route, coordinator, { action: 'review', note: 'Premature review' }, restored)).status, 409);
+    snapshot(backup, secondBackup);
+    verifySnapshot(secondBackup);
+    finalRestore = await start(secondBackup, false, { workforceRehearsal: true });
+    const held = (await get('/api/workforce', coordinator, finalRestore)).body.assignments.find(item => item.id === assignment.id);
+    assert.equal(held.state, 'blocked');
+    assert.equal(held.history[4].details.evidence.id, artwork.body.id);
+    assert.equal(held.history[4].details.note, 'Evidence after recovery');
+    assert.equal(held.history[6].details.note, 'Materials unavailable.');
+    assert.equal((await post(route, coordinator, { action: 'resume', note: 'Materials restored.' }, finalRestore)).body.state, 'changes-requested');
+    assert.equal((await post(nextPath, coordinator, { assignee: worker.id }, finalRestore)).status, 409);
+    assert.equal((await post(route, worker, { ...submission, note: 'Clarified evidence.' }, finalRestore)).body.state, 'evidence-submitted');
+    assert.equal((await post(route, coordinator, { action: 'review', note: 'Reference checked.' }, finalRestore)).body.state, 'reviewed');
+    assert.equal((await post(nextPath, coordinator, { assignee: worker.id }, finalRestore)).status, 201);
+    const result = (await get('/api/workforce', coordinator, finalRestore)).body.assignments.find(item => item.id === assignment.id);
+    assert.deepEqual(result.history.map(event => event.state), ['assigned', 'accepted', 'blocked', 'accepted', 'evidence-submitted',
+      'changes-requested', 'blocked', 'changes-requested', 'evidence-submitted', 'reviewed']);
     assert.equal(result.history[2].actorName, 'Interruption operator');
     assert.equal(result.history[3].details.resumed, true);
+    assert.equal(result.history[6].actorName, 'Interruption operator');
+    assert.equal(result.history[7].actorName, 'Interruption coordinator');
   } finally {
+    await finalRestore?.stop();
     await restored?.stop();
     await app.stop();
     rmSync(dir, { recursive: true, force: true });
@@ -1190,6 +1275,82 @@ test('eleven labeled human rehearsals coordinate independent and dependent evide
   } finally { await app.stop(); }
 });
 
+test('private instructor lessons require a separate grant and remain tied to assigned students across recovery', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'jas-lessons-'));
+  const path = join(dir, 'live.sqlite');
+  const backup = join(dir, 'backup.sqlite');
+  let app = await start(path);
+  try {
+    const workspace = new Workspace(app.kernel);
+    const school = new School(workspace);
+    const signIn = async name => {
+      const result = await app.request('/api/session', { data: { key: workspace.issueKey(name) } });
+      return result.headers.get('set-cookie').split(';')[0];
+    };
+    const teacher = await signIn('Lesson teacher');
+    const student = await signIn('Lesson student');
+    const stranger = await signIn('Lesson stranger');
+    const colleague = await signIn('Other instructor');
+    const get = (route, cookie) => app.request(route, { cookie });
+    const post = (route, cookie, data, headers) => app.request(route, { cookie, data, headers });
+    const draft = { title: 'Synthetic lesson', instruction: 'Study three values.' };
+    const route = '/api/school/lessons';
+    assert.equal((await get(route)).status, 401);
+    school.setGrant('Lesson teacher', 'Lesson student', true);
+    school.setGrant('Other instructor', 'Lesson student', true);
+    assert.equal((await post(route, teacher, draft)).status, 403);
+    school.setLessonAuthorGrant('Lesson teacher', true);
+    assert.equal((await post(route, teacher, draft, { Origin: 'https://other.example' })).status, 403);
+    assert.equal((await post(route, teacher, { ...draft, instruction: ' ' })).status, 400);
+    const made = await post(route, teacher, draft);
+    assert.equal(made.status, 201);
+    const lessonId = made.body.id;
+    assert.equal((await get(route, teacher)).body.lessons[0].id, lessonId);
+    assert.equal((await get('/api/lessons', student)).body.some(item => item.id === lessonId), false);
+    assert.equal((await get('/api/lessons', stranger)).body.some(item => item.id === lessonId), false);
+    assert.deepEqual((await get(route, stranger)).body.lessons, []);
+    const studentId = workspace.db.prepare('SELECT id FROM studio_accounts WHERE name = ?').get('Lesson student').id;
+    const assignment = { studentId, lessonId, brief: 'Complete the lesson.' };
+    assert.equal((await post('/api/school/assignments', colleague, assignment)).status, 400);
+    const assigned = await post('/api/school/assignments', teacher, assignment);
+    assert.equal(assigned.status, 201);
+    assert.equal((await get('/api/lessons', student)).body.find(item => item.id === lessonId).instruction, draft.instruction);
+    assert.equal((await get('/api/lessons', stranger)).body.some(item => item.id === lessonId), false);
+    const artwork = (await post('/api/records/artwork', student, { title: 'Study', strokes: drawing })).body;
+    const studyInput = { artworkId: artwork.id, artworkVersion: 1, lessonId, reflection: 'My study.' };
+    assert.equal((await post('/api/records/submission', stranger, studyInput)).status, 404);
+    const study = await post('/api/records/submission', student, studyInput);
+    assert.equal(study.status, 201);
+    const item = '/api/school/assignments/' + assigned.body.id;
+    assert.equal((await post(item + '/submit', student, { studyId: study.body.id })).status, 201);
+    assert.equal((await post(item + '/grade', teacher, { score: 90, feedback: 'Good study.' })).status, 201);
+    school.setLessonAuthorGrant('Lesson teacher', false);
+    assert.equal((await post(route, teacher, draft)).status, 403);
+    assert.equal((await post('/api/school/assignments', teacher, assignment)).status, 403);
+    school.setGrant('Lesson teacher', 'Lesson student', false);
+    assert.equal((await get(item + '/study', teacher)).status, 404);
+    assert.equal((await get('/api/lessons', student)).body.some(item => item.id === lessonId), true);
+    snapshot(path, backup);
+    verifySnapshot(backup);
+    const corrupted = join(dir, 'corrupt.sqlite');
+    copyFileSync(backup, corrupted);
+    const broken = new DatabaseSync(corrupted);
+    broken.exec('DROP TRIGGER school_lessons_no_delete; DELETE FROM school_lessons');
+    broken.close();
+    assert.throws(() => verifySnapshot(corrupted), /Snapshot lesson link check failed/);
+    await app.stop();
+    app = await start(path);
+    const after = (await get('/api/school/assignments', student)).body.assignments[0];
+    assert.equal(after.status, 'graded');
+    assert.equal(after.score, 90);
+    assert.equal((await get('/api/lessons', student)).body.find(item => item.id === lessonId).title, draft.title);
+    assert.equal((await get(item + '/study', student)).body.version, 1);
+  } finally {
+    await app.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('research revisions preserve archived citations and study copies keep private lineage', async () => {
   const app = await start(':memory:');
   try {
@@ -1224,4 +1385,59 @@ test('research revisions preserve archived citations and study copies keep priva
     const edit = await save('artwork/' + derived.id, { ...art, baseVersion: 1 });
     assert.deepEqual(edit.body.studySource, { ...source, title: art.title });
   } finally { await app.stop(); }
+});
+
+test('research citations pin private recovery revisions and survive snapshot verification', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'jas-citation-'));
+  const file = join(dir, 'workspace.sqlite');
+  const copy = join(dir, 'copy.sqlite');
+  const app = await start(file);
+  try {
+    const workspace = new Workspace(app.kernel);
+    const login = async name => (await app.request('/api/session', {
+      data: { key: workspace.issueKey(name) }
+    })).headers.get('set-cookie').split(';')[0];
+    const owner = await login('Researcher');
+    const other = await login('Other workspace');
+    const save = (path, data, cookie = owner) => app.request('/api/records/' + path, { cookie, data });
+    const get = path => app.request('/api/records/' + path, { cookie: owner });
+    const sourceInput = { title: 'Notebook transcription', classification: 'working',
+      attribution: 'Reported author', source: 'Study notebook', notes: 'Synthetic reference' };
+    const source = await save('recovery', sourceInput);
+    assert.equal(source.status, 201);
+    const ref = { id: source.body.id, version: 1 };
+    const note = { title: 'Contrast', citation: 'Notebook, folio 3', classification: 'source-claim', notes: 'Reported claim' };
+    assert.equal((await save('research', { ...note, citationSource: ref }, other)).status, 404);
+    assert.equal((await save('research', { ...note, citationSource: { id: ref.id } })).status, 400);
+    assert.equal((await save('research', { ...note, citationSource: { ...ref, version: 80 } })).status, 404);
+    const first = await save('research', { ...note, citationSource: { ...ref, title: 'Spoofed' }, verification: 'verified' });
+    assert.equal(first.status, 201);
+    const pinned = { ...ref, title: sourceInput.title };
+    assert.deepEqual(first.body.citationSource, pinned);
+    assert.equal(first.body.verification, 'unverified');
+
+    const corrected = await save('recovery/' + ref.id, { ...sourceInput, title: 'Corrected source', baseVersion: 1 });
+    assert.equal(corrected.body.version, 2);
+    const path = 'research/' + first.body.id;
+    const second = await save(path, { ...note, baseVersion: 1, notes: 'Edited claim' });
+    assert.deepEqual(second.body.citationSource, pinned);
+    const third = await save(path, { ...note, baseVersion: 2, citationSource: null });
+    assert.equal(third.status, 200);
+    assert.equal(third.body.citationSource, undefined);
+    assert.deepEqual((await get(path + '?version=1')).body.citationSource, pinned);
+    assert.equal((await get('recovery/' + ref.id + '?version=1')).body.title, sourceInput.title);
+
+    snapshot(file, copy);
+    verifySnapshot(copy);
+    const db = new DatabaseSync(copy);
+    try {
+      db.exec("DROP TRIGGER studio_records_no_update");
+      db.prepare("UPDATE studio_records SET payload = json_set(payload, '$.citationSource.version', 99) WHERE kind = 'research' AND id = ? AND version = 1")
+        .run(first.body.id);
+    } finally { db.close(); }
+    assert.throws(() => verifySnapshot(copy), /revision link check failed/);
+  } finally {
+    await app.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
